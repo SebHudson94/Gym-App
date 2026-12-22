@@ -113,12 +113,12 @@ const enrichExerciseVideo = (exercise) => {
 const parseKgList = (value) => String(value || '').split(',').map((part) => Number(part.trim())).filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
 
 const getAttainableBarbellLoads = (inventory) => {
-  const bar = Number(inventory.barWeightKg);
+  const bars = parseKgList(inventory.barWeightsKg || inventory.barWeightKg);
   const plates = parseKgList(inventory.barPlatesPerSide);
-  if (!Number.isFinite(bar) || bar <= 0) return [];
+  if (!bars.length) return [];
   let totals = [0];
-  plates.slice(0, 16).forEach((plate) => { totals = [...totals, ...totals.map((total) => total + plate)]; });
-  return [...new Set(totals.map((total) => Math.round((bar + 2 * total) * 100) / 100))].sort((a, b) => a - b);
+  plates.slice(0, 12).forEach((plate) => { totals = [...new Set([...totals, ...totals.map((total) => total + plate)])]; });
+  return [...new Set(bars.flatMap((bar) => totals.map((total) => Math.round((bar + 2 * total) * 100) / 100)))].sort((a, b) => a - b);
 };
 
 const constrainLoadToInventory = (exercise, desiredKg, inventory) => {
@@ -128,7 +128,7 @@ const constrainLoadToInventory = (exercise, desiredKg, inventory) => {
   const isBarbell = id.includes('barbell') || name.includes('barbell') || exercise?.eq?.includes('Barbell');
   let available = [];
   if (isDumbbell) available = parseKgList(inventory.dumbbellPerHand);
-  else if (isBarbell && String(inventory.barWeightKg || '').trim()) available = getAttainableBarbellLoads(inventory);
+  else if (isBarbell && String(inventory.barWeightsKg || inventory.barWeightKg || '').trim()) available = getAttainableBarbellLoads(inventory);
   if (!available.length) return { kg: desiredKg, constrained: false, belowMinimum: false };
   const lower = available.filter((weight) => weight <= desiredKg);
   const kg = lower.length ? lower[lower.length - 1] : available[0];
@@ -184,8 +184,8 @@ const estimateBeginnerWeight = (ex, profile) => {
   const raw = weightKg * ex.bwFactor * genderMult * heightMult;
   const step = ex.stepKg || 2.5;
   const rounded = Math.max(ex.minKg || 0, Math.round(raw / step) * step);
-  const isPerHand = ex.id.startsWith('db_') && ex.id !== 'db_bench' ? false : ex.id.includes('db_');
-  const label = ex.id.includes('db_') && ex.id !== 'goblet_squat'
+  const isPerHand = /db_|dumbbell/i.test(`${ex.id} ${ex.name}`) && !/goblet/i.test(ex.name);
+  const label = isPerHand
     ? `${rounded} kg / hand`
     : `${rounded} kg`;
   return { label, kg: rounded, isPerHand };
@@ -199,7 +199,7 @@ export default function App() {
   const [constraints, setConstraints] = useState(() => loadLS('gym_constraints', ''));
   const [equipment, setEquipment] = useState(() => loadLS('gym_eq', PRESETS['Full Commercial Gym']));
   const [profile, setProfile] = useState(() => loadLS('gym_profile', { gender: 'male', heightCm: '', weightKg: '' }));
-  const [equipmentWeights, setEquipmentWeights] = useState(() => loadLS('gym_weight_inventory', { barWeightKg: '', barPlatesPerSide: '', dumbbellPerHand: '' }));
+  const [equipmentWeights, setEquipmentWeights] = useState(() => loadLS('gym_weight_inventory', { barWeightsKg: '', barPlatesPerSide: '', dumbbellPerHand: '' }));
   const [dataNotice, setDataNotice] = useState('');
   const [eqSearch, setEqSearch] = useState('');
   const [activeDay, setActiveDay] = useState(0);
@@ -231,6 +231,7 @@ export default function App() {
       goal, focus, daysPerWeek, sessionCap, constraints,
       equipment: [...equipment].sort(),
       profile,
+      equipmentWeights,
       swaps,
       lastSessionId: sessionHistory[0]?.id || null,
     });
@@ -596,7 +597,7 @@ ${JSON.stringify(payload, null, 2)}`;
         return {
           ...enriched,
           sets: Math.max(1, Math.min(6, Math.round(Number(suggestion.sets) || original.sets))),
-          estMins: Math.max(1, Math.round(Number(suggestion.estMins) || original.estMins)),
+          estMins: estimateExerciseMinutes(definition, Math.max(1, Math.min(6, Math.round(Number(suggestion.sets) || original.sets)))),
           repRange: hasHistory
             ? (typeof suggestion.repRange === 'string' ? suggestion.repRange : original.repRange)
             : (goal === 'strength' ? '8–10' : '8–12'),
@@ -764,11 +765,11 @@ ${JSON.stringify(payload, null, 2)}`;
                   <p className="text-[11px] text-slate-400 mt-1">Enter the weights you physically own. Dumbbell values are per hand. Barbell plates are listed per side; repeat a value if you own multiple pairs. Leave a field blank if you do not want that equipment type constrained.</p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <div><label className="text-[11px] text-slate-400 block mb-1">Bar weight (kg)</label><input type="number" min="0" step="0.5" placeholder="e.g. 20" value={equipmentWeights.barWeightKg} onChange={(e) => setEquipmentWeights({ ...equipmentWeights, barWeightKg: e.target.value })} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" /></div>
+                  <div><label className="text-[11px] text-slate-400 block mb-1">Bar weights (kg)</label><input type="number" min="0" step="0.5" placeholder="e.g. 10, 15, 20" value={equipmentWeights.barWeightsKg ?? equipmentWeights.barWeightKg ?? ''} onChange={(e) => setEquipmentWeights({ ...equipmentWeights, barWeightsKg: e.target.value })} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" /></div>
                   <div><label className="text-[11px] text-slate-400 block mb-1">Plate weights per side (kg)</label><input type="text" placeholder="1.25, 2.5, 5, 10, 20" value={equipmentWeights.barPlatesPerSide} onChange={(e) => setEquipmentWeights({ ...equipmentWeights, barPlatesPerSide: e.target.value })} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" /></div>
                   <div><label className="text-[11px] text-slate-400 block mb-1">Dumbbell weights (kg / hand)</label><input type="text" placeholder="2, 4, 6, 8, 10, 12" value={equipmentWeights.dumbbellPerHand} onChange={(e) => setEquipmentWeights({ ...equipmentWeights, dumbbellPerHand: e.target.value })} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" /></div>
                 </div>
-                <p className="text-[10px] text-slate-500">Barbell combinations are calculated from the bar plus matching plates on both sides. The app selects the heaviest available load not exceeding its target.</p>
+                <p className="text-[10px] text-slate-500">Barbell combinations are calculated for each bar plus matching plates on both sides. The app selects the heaviest available load not exceeding its target.</p>
               </div>
 
               {/* Training Goal */}
