@@ -2,35 +2,9 @@ import React, { useState } from 'react';
 
 const VIDEO_BASE = 'https://cdn.jsdelivr.net/gh/namnq/workout-free-videos@v2.2.0/media/video/';
 
-// Exact matches are preferred. Where the source library does not contain the
-// exercise, no unrelated movement is substituted.
-const EXERCISE_VIDEOS = {
-  back_squat: 'barbell-back-squat',
-  goblet_squat: 'dumbbell-goblet-squat',
-  leg_press: 'leg-press',
-  hack_squat: 'machine-hack-squat',
-  split_squat: 'bulgarian-split-squat',
-  db_rdl: 'dumbbell-romanian-deadlift',
-  leg_curl: 'seated-leg-curl',
-  glute_bridge: 'bodyweight-glute-bridge',
-  bench_press: 'barbell-bench-press',
-  db_bench: 'dumbbell-bench-press',
-  push_up: 'push-up',
-  ohp: 'military-press',
-  db_ohp: 'seated-dumbbell-press',
-  cable_lat_raise: 'two-arm-cable-lateral-raise',
-  db_lat_raise: 'dumbbell-lateral-raise',
-  bb_row: 'bent-over-row',
-  db_row: 'chest-supported-dumbbell-row',
-  seated_row: 'seated-cable-row',
-  pull_up: 'wide-grip-pull-up',
-  lat_pulldown: 'lat-pull-down',
-  dead_bug: 'dead-bug',
-};
-
-export default function ExerciseVideo({ exerciseId, cue }) {
-  const slug = EXERCISE_VIDEOS[exerciseId];
+export default function ExerciseVideo({ exerciseId, videoSlug, videoCues = [] }) {
   const [failed, setFailed] = useState(false);
+  const slug = videoSlug;
 
   if (!slug || failed) {
     return (
@@ -42,14 +16,12 @@ export default function ExerciseVideo({ exerciseId, cue }) {
         <p className="text-xs text-slate-400">
           {slug
             ? 'The video could not be loaded. Check your connection and try again.'
-            : 'The video library does not currently contain a sufficiently close match for this exercise.'}
+            : 'No directly matched video is available for this exercise.'}
         </p>
-        {cue && (
-          <div className="grid gap-1 pt-1 text-[11px] leading-relaxed text-slate-400">
-            <p><span className="font-semibold text-slate-300">Setup:</span> {cue.setup}</p>
-            <p><span className="font-semibold text-slate-300">Execution:</span> {cue.execute}</p>
-            <p><span className="font-semibold text-slate-300">Avoid:</span> {cue.avoid}</p>
-          </div>
+        {videoCues.length > 0 && (
+          <ul className="list-disc pl-4 grid gap-1 text-[11px] leading-relaxed text-slate-400">
+            {videoCues.slice(0, 3).map((cue, index) => <li key={index}>{cue}</li>)}
+          </ul>
         )}
       </div>
     );
@@ -73,15 +45,13 @@ export default function ExerciseVideo({ exerciseId, cue }) {
         controls
         preload="metadata"
         onError={() => setFailed(true)}
-        aria-label={`Video demonstration of ${slug.replaceAll('-', ' ')}`}
+        aria-label={`Video demonstration for exercise ${exerciseId.replaceAll('_', ' ')}`}
         className="block w-full aspect-video rounded-lg bg-slate-950 object-contain"
       />
-      {cue && (
-        <div className="grid gap-1 pt-1 text-[11px] leading-relaxed text-slate-400">
-          <p><span className="font-semibold text-slate-300">Setup:</span> {cue.setup}</p>
-          <p><span className="font-semibold text-slate-300">Execution:</span> {cue.execute}</p>
-          <p><span className="font-semibold text-slate-300">Avoid:</span> {cue.avoid}</p>
-        </div>
+      {videoCues.length > 0 && (
+        <ul className="list-disc pl-4 grid gap-1 pt-1 text-[11px] leading-relaxed text-slate-400">
+          {videoCues.slice(0, 3).map((cue, index) => <li key={index}>{cue}</li>)}
+        </ul>
       )}
       <p className="text-[10px] text-slate-500">
         Video: namnq/workout-free-videos · CC0 1.0
