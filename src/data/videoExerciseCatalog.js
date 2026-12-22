@@ -1322,7 +1322,7 @@ export const additionalExercises = [
     "muscle": "Chest",
     "eq": [
       "Dumbbells",
-      "Stability Ball"
+      "Exercise / Stability Ball"
     ],
     "mins": 10,
     "fatigue": "medium",
@@ -3015,6 +3015,8 @@ export const additionalExercises = [
     "muscle": "Glutes",
     "eq": [
       "Cable Stack"
+    ,
+      "Cable Ankle Strap"
     ],
     "mins": 9,
     "fatigue": "low",
@@ -3036,7 +3038,7 @@ export const additionalExercises = [
     "region": "lower",
     "muscle": "Quads",
     "eq": [
-      "Stability Ball"
+      "Exercise / Stability Ball"
     ],
     "mins": 10,
     "fatigue": "high",
@@ -3146,7 +3148,7 @@ export const additionalExercises = [
     "region": "lower",
     "muscle": "Hamstrings",
     "eq": [
-      "Stability Ball"
+      "Exercise / Stability Ball"
     ],
     "mins": 10,
     "fatigue": "low",
@@ -3345,6 +3347,8 @@ export const additionalExercises = [
     "muscle": "Adductors",
     "eq": [
       "Cable Stack"
+    ,
+      "Cable Ankle Strap"
     ],
     "mins": 7,
     "fatigue": "low",
