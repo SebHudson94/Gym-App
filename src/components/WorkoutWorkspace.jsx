@@ -22,6 +22,19 @@ const targetReps = (value) => {
   return n.length > 1 ? Math.round((n[0]+n[n.length-1])/2) : n[0];
 };
 const muscleName = (s) => String(s || 'Other').replace(/\b\w/g, (c) => c.toUpperCase());
+const findPlateCombination = (targetKg, plates) => {
+  const target = Math.round(targetKg * 100);
+  let states = new Map([[0, []]]);
+  plates.forEach((plate) => {
+    const p = Math.round(plate * 100);
+    [...states.entries()].forEach(([sum, combo]) => {
+      if (sum + p <= target && !states.has(sum + p)) states.set(sum + p, [...combo, plate]);
+    });
+  });
+  if (states.has(target)) return { chosen: states.get(target), remainder: 0 };
+  const best = Math.max(...[...states.keys()].filter((sum) => sum <= target));
+  return { chosen: states.get(best) || [], remainder: (target - best) / 100 };
+};
 const attainableBarLoads = (inventory) => {
   const bars = kgList(inventory.barWeightsKg || inventory.barWeightKg);
   const plates = kgList(inventory.barPlatesPerSide);
@@ -239,13 +252,8 @@ export default function WorkoutWorkspace({
   const platePairs = useMemo(() => {
     const total = Number(plateLoad);
     const plates = kgList(inventory.barPlatesPerSide);
-    if (!total || total < barWeight || !plates.length) return [];
-    let remainder = (total - barWeight) / 2;
-    const chosen = [];
-    [...plates].sort((a,b)=>b-a).forEach((plate) => {
-      while (remainder >= plate - 0.0001) { chosen.push(plate); remainder = Math.round((remainder - plate) * 1000) / 1000; }
-    });
-    return { chosen, remainder };
+    if (!total || total < barWeight || !plates.length) return null;
+    return findPlateCombination((total - barWeight) / 2, plates);
   }, [plateLoad, barWeight, inventory.barPlatesPerSide]);
   const muscleCoverage = useMemo(() => {
     const totals = {};
