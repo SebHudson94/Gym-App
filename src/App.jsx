@@ -1,17 +1,17 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Dumbbell, Calendar, AlertTriangle, CheckCircle2,
-  ChevronDown, ChevronUp, Sparkles, Key, ShieldAlert,
+  ChevronDown, ChevronUp, Sparkles, Key,
   History, Settings, Search, Save, RotateCcw, Clock, User
 } from 'lucide-react';
 
 const GOALS = {
-  hypertrophy: { label: 'Hypertrophy', repRange: '8–12', rpe: '7–8 (2–3 RIR)', rest: '90–120s', setsPerEx: 3, progression: 'Double progression: add smallest increment once all sets hit 12 reps cleanly.' },
-  strength: { label: 'Maximal Strength', repRange: '3–6', rpe: '8–8.5 (1–2 RIR)', rest: '180–240s', setsPerEx: 4, progression: 'Load progression: add 2.5 kg when top rep target is hit with solid bar speed.' },
-  fat_loss: { label: 'Fat-Loss Muscle Retention', repRange: '8–10', rpe: '7–8 (2–3 RIR)', rest: '90–120s', setsPerEx: 3, progression: 'Maintain load while in a deficit; progress reps only if recovery permits.' },
-  endurance: { label: 'Muscular Endurance', repRange: '12–15', rpe: '7 (3 RIR)', rest: '60s', setsPerEx: 3, progression: 'Add 1–2 reps per set before increasing load.' },
-  athletic: { label: 'Athletic Performance', repRange: '5–8', rpe: '7.5 (2–3 RIR)', rest: '120–150s', setsPerEx: 3, progression: 'Focus on crisp concentric speed; progress load once bar speed stays explosive.' },
-  general: { label: 'General Health & Fitness', repRange: '10–12', rpe: '7 (3 RIR)', rest: '90s', setsPerEx: 3, progression: 'Double progression: add load once all sets reach 12 reps with controlled form.' },
+  hypertrophy: { label: 'Hypertrophy', repRange: '8–12', rest: '90–120s', setsPerEx: 3, progression: 'Double progression: add smallest increment once all sets hit 12 reps cleanly.' },
+  strength: { label: 'Maximal Strength', repRange: '3–6', rest: '180–240s', setsPerEx: 4, progression: 'Load progression: add 2.5 kg when top rep target is hit with solid bar speed.' },
+  fat_loss: { label: 'Fat-Loss Muscle Retention', repRange: '8–10', rest: '90–120s', setsPerEx: 3, progression: 'Maintain load while in a deficit; progress reps only if recovery permits.' },
+  endurance: { label: 'Muscular Endurance', repRange: '12–15', rest: '60s', setsPerEx: 3, progression: 'Add 1–2 reps per set before increasing load.' },
+  athletic: { label: 'Athletic Performance', repRange: '5–8', rest: '120–150s', setsPerEx: 3, progression: 'Focus on crisp concentric speed; progress load once bar speed stays explosive.' },
+  general: { label: 'General Health & Fitness', repRange: '10–12', rest: '90s', setsPerEx: 3, progression: 'Double progression: add load once all sets reach 12 reps with controlled form.' },
 };
 
 const FOCUSES = [
@@ -247,7 +247,6 @@ export default function App() {
             ...chosen,
             sets,
             repRange: isActiveRecovery ? '12–15' : (!hasHistory && goal === 'strength' ? '8–10' : goalCfg.repRange),
-            rpe: isActiveRecovery ? '5–6 (4+ RIR)' : (!hasHistory ? '6–7 (3–4 RIR)' : goalCfg.rpe),
             rest: isActiveRecovery ? '60s' : goalCfg.rest,
             estMins,
             suggestedLoad: starter.label,
@@ -279,8 +278,7 @@ export default function App() {
     : baseDay;
 
   const loggedEntries = Object.entries(logs);
-  const progressReadyCount = loggedEntries.filter(([, v]) => v.feeling === 'easy' && !v.pain).length;
-  const painCount = loggedEntries.filter(([, v]) => v.pain).length;
+  const progressReadyCount = loggedEntries.filter(([, v]) => v.feeling === 'easy').length;
 
   const handleSaveApiKey = (val) => {
     setApiKey(val);
@@ -305,9 +303,7 @@ export default function App() {
         repRange: ex.repRange,
         weight: logs[ex.id]?.weight || ex.suggestedKg || '',
         reps: logs[ex.id]?.reps || '',
-        feeling: logs[ex.id]?.feeling || 'solid',
-        pain: !!logs[ex.id]?.pain,
-      })),
+        feeling: logs[ex.id]?.feeling || 'solid',      })),
     };
     setSessionHistory((prev) => [newEntry, ...prev.slice(0, 29)]);
     setSaveNotice(`Session saved (${new Date().toLocaleDateString('en-GB')}). Recovery tracker updated.`);
@@ -339,7 +335,7 @@ export default function App() {
       constraints,
       recoveryFromLastSession: recovery,
       availableEquipment: equipment,
-      recentLogs: logs,
+      recentLogs: Object.fromEntries(Object.entries(logs).map(([id, log]) => [id, { weight: log.weight, reps: log.reps, feeling: log.feeling }])),
       lastSavedSessionDate: sessionHistory[0]?.date || null,
       currentDayExercises: currentDay.exercises.map((e) => ({
         slotKey: e.slotKey,
@@ -350,7 +346,6 @@ export default function App() {
         muscle: e.muscle,
         sets: e.sets,
         repRange: e.repRange,
-        rpe: e.rpe,
         rest: e.rest,
         estMins: e.estMins,
         suggestedLoad: e.suggestedLoad,
@@ -374,9 +369,7 @@ Return ONLY valid JSON with this exact schema:
       "region": "upper|lower|core",
       "muscle": "Primary Muscle",
       "sets": 3,
-      "repRange": "8–12",
-      "rpe": "7–8 (2–3 RIR)",
-      "rest": "90–120s",
+      "repRange": "8–12",      "rest": "90–120s",
       "estMins": 9,
       "suggestedLoad": "20 kg",
       "note": "Brief progression or swap note"
@@ -652,7 +645,6 @@ ${JSON.stringify(payload, null, 2)}`;
               <span className="font-semibold text-sm">Session History & Progress</span>
               <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">{sessionHistory.length} saved</span>
               {progressReadyCount > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">{progressReadyCount} ready +2.5 kg</span>}
-              {painCount > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-500/20 text-red-300">{painCount} pain flag</span>}
             </div>
             {historyOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
           </button>
@@ -731,7 +723,7 @@ ${JSON.stringify(payload, null, 2)}`;
             <div className="p-3 md:p-4 pt-2 border-t border-slate-800/60 space-y-3">
               {currentDay.exercises.map((ex) => {
                 const alternatives = EXERCISE_LIBRARY.filter((a) => a.pattern === ex.pattern && hasEq(a) && (!baseDay.allowedRegions || baseDay.allowedRegions.includes(a.region)));
-                const log = logs[ex.id] || { weight: '', reps: '', feeling: 'solid', pain: false };
+                const log = logs[ex.id] || { weight: '', reps: '', feeling: 'solid' };
 
                 return (
                   <div key={ex.slotKey} className="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-3">
@@ -752,14 +744,10 @@ ${JSON.stringify(payload, null, 2)}`;
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="grid grid-cols-2 gap-2 text-center">
                       <div className="bg-slate-900/80 border border-slate-800/80 rounded-xl p-2">
                         <div className="text-[10px] uppercase tracking-wider text-slate-400">Sets × Reps</div>
                         <div className="text-xs font-semibold text-slate-100 mt-0.5">{ex.sets} × {ex.repRange}</div>
-                      </div>
-                      <div className="bg-slate-900/80 border border-slate-800/80 rounded-xl p-2">
-                        <div className="text-[10px] uppercase tracking-wider text-slate-400">Effort</div>
-                        <div className="text-xs font-semibold text-slate-100 mt-0.5">{ex.rpe}</div>
                       </div>
                       <div className="bg-slate-900/80 border border-slate-800/80 rounded-xl p-2">
                         <div className="text-[10px] uppercase tracking-wider text-slate-400">Rest</div>
@@ -805,19 +793,6 @@ ${JSON.stringify(payload, null, 2)}`;
                           <option value="grind">Grind (Ease)</option>
                         </select>
                       </div>
-                      <label className="flex items-center gap-2 text-[11px] text-slate-400 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={log.pain}
-                          onChange={(e) => setLogs({ ...logs, [ex.id]: { ...log, pain: e.target.checked } })}
-                        />
-                        Joint pain / discomfort flag
-                      </label>
-                      {log.pain && (
-                        <div className="text-[11px] text-red-400 flex items-center gap-1">
-                          <ShieldAlert className="w-3.5 h-3.5 shrink-0" /> Select a pain-free swap above or reduce load.
-                        </div>
-                      )}
                     </div>
                   </div>
                 );
