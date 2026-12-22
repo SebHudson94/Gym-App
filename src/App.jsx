@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import ExerciseAnimation from './components/ExerciseAnimation.jsx';
+import EXERCISE_CUES from './animations/exerciseCues.js';
 import {
   Dumbbell, Calendar, AlertTriangle, CheckCircle2,
   ChevronDown, ChevronUp, Sparkles, Key,
