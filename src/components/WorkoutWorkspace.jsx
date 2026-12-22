@@ -33,6 +33,8 @@ export default function WorkoutWorkspace({
   const [compact, setCompact] = useState(() => readStore('gym_workout_compact', false));
   const [activeOnly, setActiveOnly] = useState(false);
   const [favouritesOnly, setFavouritesOnly] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [librarySearch, setLibrarySearch] = useState('');
   const [restDuration, setRestDuration] = useState(() => readStore('gym_rest_duration', 90));
   const [remaining, setRemaining] = useState(0);
   const [restRunning, setRestRunning] = useState(false);
@@ -63,7 +65,7 @@ export default function WorkoutWorkspace({
   const startedAt = useRef(null);
   const sessionKey = String(day?.day || 1);
   const baseExercises = day?.exercises || [];
-  const extras = (extraIds[sessionKey] || []).map((id) => customExercises.find((e) => e.id === id)).filter(Boolean);
+  const extras = (extraIds[sessionKey] || []).map((id) => customExercises.find((e) => e.id === id) || exerciseLibrary.find((e) => e.id === id)).filter(Boolean);
   const exercises = useMemo(() => {
     const all = [...baseExercises, ...extras];
     if (!order.length) return all;
@@ -314,7 +316,8 @@ export default function WorkoutWorkspace({
 
     {showCompare && <section className={`rounded-2xl border p-3 space-y-3 ${panel}`}><div className="flex justify-between"><h3 className="font-semibold text-sm">Exercise comparison</h3><button onClick={()=>setShowCompare(false)}><X className="w-4 h-4"/></button></div><div className="grid grid-cols-2 gap-2">{[compareA,setCompareA,compareB,setCompareB].filter((_,i)=>i%2===0).map((value,i)=><select key={i} value={value} onChange={(e)=>(i===0?setCompareA:setCompareB)(e.target.value)} className="min-w-0 rounded-lg bg-slate-950 border border-slate-700 p-2 text-xs"><option value="">Choose exercise</option>{exerciseLibrary.map((e)=><option key={e.id} value={e.id}>{e.name}</option>)}</select>)}</div>{comparisonA&&comparisonB&&<div className="grid grid-cols-2 gap-2 text-xs"><div className="rounded-xl bg-slate-950 p-3"><b>{comparisonA.name}</b><p className="mt-2">Muscle: {comparisonA.muscle}</p><p>Pattern: {comparisonA.pattern}</p><p>Equipment: {comparisonA.eq?.join(', ')}</p></div><div className="rounded-xl bg-slate-950 p-3"><b>{comparisonB.name}</b><p className="mt-2">Muscle: {comparisonB.muscle}</p><p>Pattern: {comparisonB.pattern}</p><p>Equipment: {comparisonB.eq?.join(', ')}</p></div></div>}</section>}
 
-    <div className="flex items-center justify-between gap-2"><h3 className="font-semibold text-sm">Exercises · {exercises.length}</h3><button onClick={()=>setShowCompare(!showCompare)} className="text-xs text-blue-300">Compare exercises</button></div>
+    <div className="flex items-center justify-between gap-2"><h3 className="font-semibold text-sm">Exercises · {exercises.length}</h3><div className="flex gap-3"><button onClick={()=>setLibraryOpen(!libraryOpen)} className="text-xs text-blue-300">Exercise library</button><button onClick={()=>setShowCompare(!showCompare)} className="text-xs text-blue-300">Compare exercises</button></div></div>
+    {libraryOpen && <section className={`rounded-2xl border p-3 space-y-2 ${panel}`}><h3 className="font-semibold text-sm">Exercise library</h3><input value={librarySearch} onChange={(e)=>setLibrarySearch(e.target.value)} placeholder="Search by exercise, muscle or movement" className="w-full rounded-lg bg-slate-950 border border-slate-700 p-2 text-xs"/><div className="max-h-64 overflow-y-auto space-y-1">{exerciseOptions.filter((e)=>[e.name,e.muscle,e.pattern].join(' ').toLowerCase().includes(librarySearch.toLowerCase())).slice(0,60).map((e)=><div key={e.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/70 p-2"><div className="min-w-0"><div className="text-xs font-semibold">{e.name}</div><div className="text-[10px] text-slate-400">{e.muscle} · {e.pattern} · {e.fatigue==='high'?'Advanced':e.fatigue==='medium'?'Intermediate':'Beginner'}</div></div><button onClick={()=>setExtraIds((p)=>({...p,[sessionKey]:[...(p[sessionKey]||[]),e.id]}))} disabled={exercises.some((x)=>x.id===e.id)} className="shrink-0 rounded-lg bg-blue-700 px-2.5 py-1.5 text-[10px] disabled:opacity-40">Add</button></div>)}</div></section>}
     {exercises.map((ex,index)=>{
       const key=keyFor(ex); const sets=setsFor(ex); const previous=previousFor(ex);
       const alternatives=exerciseLibrary.filter((a)=>a.id!==ex.id&&a.pattern===ex.pattern&&hasEq(a)&&(!day.allowedRegions||day.allowedRegions.includes(a.region)));
