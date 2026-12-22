@@ -1,10 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 const VIDEO_BASE = 'https://cdn.jsdelivr.net/gh/namnq/workout-free-videos@v2.2.0/media/video/';
 
 export default function ExerciseVideo({ exerciseId, videoSlug, videoCues = [] }) {
   const [failed, setFailed] = useState(false);
   const slug = videoSlug;
+
+  // A failed video must not poison the next exercise rendered in this card.
+  useEffect(() => {
+    setFailed(false);
+  }, [slug]);
 
   if (!slug || failed) {
     return (
