@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import ExerciseVideo from './components/ExerciseVideo.jsx';
-import EXERCISE_CUES from './animations/exerciseCues.js';
+import { additionalExercises, videoMetadataById } from './data/videoExerciseCatalog.js';
+
 import {
   Dumbbell, Calendar, AlertTriangle, CheckCircle2,
   ChevronDown, ChevronUp, Sparkles, Key,
@@ -30,7 +31,7 @@ const EQUIPMENT_CATEGORIES = {
   'Free Weights': ['Barbell', 'Dumbbells', 'Kettlebells', 'EZ Curl Bar', 'Trap Bar', 'Weight Plates'],
   'Racks & Benches': ['Power Rack', 'Flat Bench', 'Adjustable Bench', 'Dip Station', 'Pull-Up Bar'],
   'Machines & Cables': ['Cable Stack', 'Lat Pulldown', 'Seated Row', 'Leg Press', 'Leg Curl', 'Leg Extension', 'Hack Squat', 'Smith Machine', 'Chest Press Machine'],
-  'Bodyweight & Accessories': ['Resistance Bands', 'Gymnastic Rings', 'Ab Wheel', 'Plyo Box', 'Stability Ball', 'Bodyweight Only'],
+  'Bodyweight & Accessories': ['Resistance Bands', 'Gymnastic Rings', 'Ab Wheel', 'Plyo Box', 'Stability Ball', 'Bodyweight Only', 'Foam Roller', 'Lacrosse Ball', 'Other Machines'],
 };
 
 const PRESETS = {
@@ -40,7 +41,7 @@ const PRESETS = {
   'Bodyweight / Hotel': ['Bodyweight Only', 'Resistance Bands', 'Pull-Up Bar'],
 };
 
-const EXERCISE_LIBRARY = [
+const CORE_EXERCISES = [
   // Quads / Squat
   { id: 'back_squat', name: 'Barbell Back Squat', pattern: 'squat', region: 'lower', muscle: 'Quads', eq: ['Barbell', 'Power Rack'], mins: 12, fatigue: 'high', axial: true, bwFactor: 0.45, minKg: 20, stepKg: 2.5 },
   { id: 'goblet_squat', name: 'Dumbbell Goblet Squat', pattern: 'squat', region: 'lower', muscle: 'Quads', eq: ['Dumbbells'], mins: 9, fatigue: 'medium', axial: false, bwFactor: 0.16, minKg: 6, stepKg: 2 },
@@ -74,6 +75,16 @@ const EXERCISE_LIBRARY = [
   { id: 'plank', name: 'RKC / Weighted Plank', pattern: 'core', region: 'core', muscle: 'Core', eq: ['Bodyweight Only'], mins: 5, fatigue: 'low', axial: false, bwFactor: 0.0, minKg: 0, stepKg: 0 },
   { id: 'dead_bug', name: 'Dead Bug (Controlled)', pattern: 'core', region: 'core', muscle: 'Core', eq: ['Bodyweight Only'], mins: 5, fatigue: 'low', axial: false, bwFactor: 0.0, minKg: 0, stepKg: 0 },
   { id: 'ab_wheel', name: 'Ab Wheel Rollout', pattern: 'core', region: 'core', muscle: 'Core', eq: ['Ab Wheel'], mins: 6, fatigue: 'low', axial: false, bwFactor: 0.0, minKg: 0, stepKg: 0 },
+];
+
+// Retain the original 26 exercises and add all non-duplicate video catalogue entries.
+const EXERCISE_LIBRARY = [
+  ...CORE_EXERCISES.map((exercise) => ({
+    ...exercise,
+    videoSlug: videoMetadataById[exercise.id]?.slug || null,
+    videoCues: videoMetadataById[exercise.id]?.cues || [],
+  })),
+  ...additionalExercises,
 ];
 
 const loadLS = (key, fallback) => {
@@ -748,7 +759,7 @@ ${JSON.stringify(payload, null, 2)}`;
                       </div>
                     </div>
 
-                    <ExerciseVideo exerciseId={ex.id} cue={EXERCISE_CUES[ex.id]} />
+                    <ExerciseVideo exerciseId={ex.id} videoSlug={ex.videoSlug} videoCues={ex.videoCues} />
 
                     <div className="grid grid-cols-2 gap-2 text-center">
                       <div className="bg-slate-900/80 border border-slate-800/80 rounded-xl p-2">
