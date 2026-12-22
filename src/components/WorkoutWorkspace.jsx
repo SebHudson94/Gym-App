@@ -242,7 +242,7 @@ export default function WorkoutWorkspace({
   }, [programme]);
   const recentVolumes = history.slice(0, 8).reverse().map((session) => ({
     label: new Date(session.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
-    volume: Number(session.volume) || (session.exercises || []).reduce((sum, ex) => sum + (ex.setDetails || []).reduce((v, set) => v + (Number(set.weight)||0)*(Number(set.reps)||0), 0), 0) || (Number(ex.weight)||0)*(Number(ex.reps)||0)*(Number(ex.sets)||1), 0)
+    volume: Number(session.volume) || (session.exercises || []).reduce((sum, ex) => sum + ((ex.setDetails || []).length ? ex.setDetails.reduce((v, set) => v + (Number(set.weight)||0)*(Number(set.reps)||0), 0) : (Number(ex.weight)||0)*(Number(ex.reps)||0)*(Number(ex.sets)||1)), 0)
   }));
   const maxVolume = Math.max(1, ...recentVolumes.map((v) => v.volume));
   const personalRecords = Object.values(history.reduce((acc, session) => {
