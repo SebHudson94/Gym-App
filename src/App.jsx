@@ -187,7 +187,7 @@ export default function App() {
     localStorage.setItem('gym_ai_overrides', JSON.stringify(aiOverrides));
   }, [goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, swaps, logs, sessionHistory, settingsOpen, controlsOpen, historyOpen, sessionOpen, auditOpen, aiOverrides]);
 
-  const hasHistory = sessionHistory.length > 0 || Object.keys(logs).some((k) => logs[k]?.weight);
+  // Only completed sessions establish training experience; unfinished inputs do not.\n  const hasHistory = sessionHistory.length > 0;
 
   // Date-based recovery estimation from the last saved session
   const recovery = useMemo(() => {
@@ -234,13 +234,14 @@ export default function App() {
 
   const hasEq = (ex) => ex.eq.some((e) => equipment.includes(e));
 
+  // Never silently prescribe equipment the user has not selected.
   const pickByPattern = (pattern, offset = 0, allowedRegion = null) => {
-    let pool = EXERCISE_LIBRARY.filter((e) => e.pattern === pattern && hasEq(e));
-    if (allowedRegion) pool = pool.filter((e) => allowedRegion.includes(e.region));
-    if (pool.length === 0) {
-      pool = EXERCISE_LIBRARY.filter((e) => e.pattern === pattern && (!allowedRegion || allowedRegion.includes(e.region)));
-    }
-    if (pool.length === 0) return EXERCISE_LIBRARY[0];
+    const pool = EXERCISE_LIBRARY.filter((e) =>
+      e.pattern === pattern &&
+      hasEq(e) &&
+      (!allowedRegion || allowedRegion.includes(e.region))
+    );
+    if (pool.length === 0) return null;
     return pool[offset % pool.length];
   };
 
@@ -268,9 +269,11 @@ export default function App() {
       dayPatterns.forEach((pat, idx) => {
         const swapKey = `${focus}-${d}-${idx}`;
         const swappedEx = swaps[swapKey] ? EXERCISE_LIBRARY.find((e) => e.id === swaps[swapKey]) : null;
-        const chosen = (swappedEx && (!allowedRegions || allowedRegions.includes(swappedEx.region)))
+        const chosen = (swappedEx && hasEq(swappedEx) && swappedEx.pattern === pat &&
+          (!allowedRegions || allowedRegions.includes(swappedEx.region)))
           ? swappedEx
           : pickByPattern(pat, d + idx, allowedRegions);
+        if (!chosen) return;
 
         const sets = isActiveRecovery ? 2 : Math.max(2, (hasHistory ? goalCfg.setsPerEx : Math.min(3, goalCfg.setsPerEx)) + recovery.setMod);
         const estMins = Math.round(chosen.mins * (sets / 3));
@@ -327,24 +330,47 @@ export default function App() {
   };
 
   const handleSaveSession = () => {
+    if (currentDay.exercises.length === 0) {
+      setSaveNotice('No exercises are available with the selected equipment. Update your equipment settings first.');
+      return;
+    }
+
+    const missing = currentDay.exercises.filter((ex) => {
+      const entry = logs[ex.slotKey] || logs[ex.id];
+      return !entry || entry.weight === '' || entry.weight == null ||
+        !Number.isFinite(Number(entry.weight)) || entry.weight < 0 ||
+        !Number.isFinite(Number(entry.reps)) || Number(entry.reps) <= 0;
+    });
+    if (missing.length) {
+      setSaveNotice(`Complete weight and reps for all exercises before saving (${missing.length} remaining).`);
+      return;
+    }
+
     const newEntry = {
       id: Date.now(),
       date: new Date().toISOString(),
       title: currentDay.title,
       goal: GOALS[goal].label,
-      exercises: currentDay.exercises.map((ex) => ({
-        id: ex.id,
-        name: ex.name,
-        sets: ex.sets,
-        repRange: ex.repRange,
-        weight: logs[ex.id]?.weight || ex.suggestedKg || '',
-        reps: logs[ex.id]?.reps || '',
-        feeling: logs[ex.id]?.feeling || 'solid',
-      })),
+      exercises: currentDay.exercises.map((ex) => {
+        const entry = logs[ex.slotKey] || logs[ex.id];
+        return {
+          id: ex.id,
+          name: ex.name,
+          sets: ex.sets,
+          repRange: ex.repRange,
+          weight: Number(entry.weight),
+          reps: Number(entry.reps),
+          feeling: entry.feeling || 'solid',
+        };
+      }),
     };
-    setSessionHistory((prev) => [newEntry, ...prev.slice(0, 29)]);
-    setSaveNotice(`Session saved (${new Date().toLocaleDateString('en-GB')}). Recovery tracker updated.`);
-    setTimeout(() => setSaveNotice(''), 4000);
+    setSessionHistory((prev) => [newEntry, ...prev].slice(0, 100));
+    setLogs((prev) => {
+      const next = { ...prev };
+      currentDay.exercises.forEach((ex) => { delete next[ex.slotKey]; });
+      return next;
+    });
+    setSaveNotice(`Completed session saved (${new Date().toLocaleDateString('en-GB')}). Workout inputs cleared.`);
   };
 
   const runGeminiOptimisation = async () => {
@@ -441,24 +467,50 @@ ${JSON.stringify(payload, null, 2)}`;
         throw new Error('Gemini returned an unexpected format (missing exercises array).');
       }
 
-      const enrichedExercises = parsed.exercises.map((exercise) => {
-        const enriched = enrichExerciseVideo(exercise);
-        if (hasHistory) return enriched;
-
-        // Enforce the no-training-history beginner rule locally rather than
-        // relying on Gemini to follow the prompt's suggested loads and reps.
-        const targetName = normaliseExerciseName(enriched.name);
-        const definition = EXERCISE_LIBRARY.find((item) => item.id === enriched.id)
-          || EXERCISE_LIBRARY.find((item) => normaliseExerciseName(item.name) === targetName);
-        const originalSlot = currentDay.exercises.find((item) => item.slotKey === enriched.slotKey);
-        const loadEstimate = estimateBeginnerWeight(definition || originalSlot, profile);
-
+      // Treat Gemini output as untrusted suggestions. Keep the existing slots,
+      // resolve every exercise against the catalogue, and enforce equipment,
+      // movement-pattern and focus restrictions locally.
+      const returnedBySlot = new Map(parsed.exercises.map((item) => [item.slotKey, item]));
+      const enrichedExercises = currentDay.exercises.map((original) => {
+        const suggestion = returnedBySlot.get(original.slotKey) || {};
+        const suggestedName = normaliseExerciseName(suggestion.name || '');
+        const candidate = EXERCISE_LIBRARY.find((item) => item.id === suggestion.id) ||
+          EXERCISE_LIBRARY.find((item) => normaliseExerciseName(item.name) === suggestedName);
+        const validCandidate = candidate &&
+          candidate.pattern === original.pattern &&
+          candidate.region === original.region &&
+          hasEq(candidate) &&
+          (!baseDay.allowedRegions || baseDay.allowedRegions.includes(candidate.region));
+        const definition = validCandidate ? candidate : original;
+        const enriched = enrichExerciseVideo({
+          ...definition,
+          ...suggestion,
+          id: definition.id,
+          name: definition.name,
+          pattern: definition.pattern,
+          region: definition.region,
+          muscle: definition.muscle,
+          eq: definition.eq,
+          slotKey: original.slotKey,
+          mins: definition.mins,
+          videoSlug: definition.videoSlug,
+          videoCues: definition.videoCues,
+        });
+        const starter = estimateBeginnerWeight(definition, profile);
         return {
           ...enriched,
-          repRange: goal === 'strength' ? '8–10' : '8–12',
-          suggestedLoad: loadEstimate.label,
-          suggestedKg: loadEstimate.kg,
-          note: 'No training history recorded — conservative beginner starting load. Prioritise controlled technique before increasing weight.',
+          sets: Math.max(1, Math.min(6, Math.round(Number(suggestion.sets) || original.sets))),
+          estMins: Math.max(1, Math.round(Number(suggestion.estMins) || original.estMins)),
+          repRange: hasHistory
+            ? (typeof suggestion.repRange === 'string' ? suggestion.repRange : original.repRange)
+            : (goal === 'strength' ? '8–10' : '8–12'),
+          rest: typeof suggestion.rest === 'string' ? suggestion.rest : original.rest,
+          suggestedLoad: hasHistory && validCandidate && typeof suggestion.suggestedLoad === 'string'
+            ? suggestion.suggestedLoad : starter.label,
+          suggestedKg: starter.kg,
+          note: !hasHistory
+            ? 'No completed training history — conservative beginner starting load. Prioritise controlled technique before increasing weight.'
+            : (typeof suggestion.note === 'string' ? suggestion.note : original.note),
         };
       });
       setAiOverrides((prev) => ({
@@ -779,9 +831,14 @@ ${JSON.stringify(payload, null, 2)}`;
 
           {sessionOpen && (
             <div className="p-3 md:p-4 pt-2 border-t border-slate-800/60 space-y-3">
+              {currentDay.exercises.length === 0 && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+                  No suitable exercises match the selected equipment and training focus. Add the required equipment or choose another focus.
+                </div>
+              )}
               {currentDay.exercises.map((ex) => {
                 const alternatives = EXERCISE_LIBRARY.filter((a) => a.pattern === ex.pattern && hasEq(a) && (!baseDay.allowedRegions || baseDay.allowedRegions.includes(a.region)));
-                const log = logs[ex.id] || { weight: '', reps: '', feeling: 'solid' };
+                const log = logs[ex.slotKey] || logs[ex.id] || { weight: '', reps: '', feeling: 'solid' };
 
                 return (
                   <div key={ex.slotKey} className="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-3">
@@ -833,19 +890,19 @@ ${JSON.stringify(payload, null, 2)}`;
                           type="number"
                           placeholder={ex.suggestedKg ? `${ex.suggestedKg} kg` : 'kg'}
                           value={log.weight}
-                          onChange={(e) => setLogs({ ...logs, [ex.id]: { ...log, weight: e.target.value } })}
+                          onChange={(e) => setLogs({ ...logs, [ex.slotKey]: { ...log, weight: e.target.value } })}
                           className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
                         />
                         <input
                           type="number"
                           placeholder="reps"
                           value={log.reps}
-                          onChange={(e) => setLogs({ ...logs, [ex.id]: { ...log, reps: e.target.value } })}
+                          onChange={(e) => setLogs({ ...logs, [ex.slotKey]: { ...log, reps: e.target.value } })}
                           className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
                         />
                         <select
                           value={log.feeling}
-                          onChange={(e) => setLogs({ ...logs, [ex.id]: { ...log, feeling: e.target.value } })}
+                          onChange={(e) => setLogs({ ...logs, [ex.slotKey]: { ...log, feeling: e.target.value } })}
                           className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
                         >
                           <option value="easy">Easy (+2.5)</option>
