@@ -30,8 +30,8 @@ const FOCUSES = [
 const EQUIPMENT_CATEGORIES = {
   'Free Weights': ['Barbell', 'Dumbbells', 'Kettlebells', 'EZ Curl Bar', 'Trap Bar', 'Weight Plates'],
   'Racks & Benches': ['Power Rack', 'Flat Bench', 'Adjustable Bench', 'Dip Station', 'Pull-Up Bar'],
-  'Machines & Cables': ['Cable Stack', 'Lat Pulldown', 'Seated Row', 'Leg Press', 'Leg Curl', 'Leg Extension', 'Hack Squat', 'Smith Machine', 'Chest Press Machine', 'Other Machines'],
-  'Bodyweight & Accessories': ['Resistance Bands', 'Gymnastic Rings', 'Ab Wheel', 'Plyo Box', 'Stability Ball', 'Bodyweight Only', 'Foam Roller', 'Lacrosse Ball'],
+  'Machines & Cables': ['Cable Stack', 'Cable Ankle Strap', 'Lat Pulldown', 'Seated Row', 'Leg Press', 'Leg Curl', 'Leg Extension', 'Hack Squat', 'Smith Machine', 'Chest Press Machine', 'Other Machines'],
+  'Bodyweight & Accessories': ['Resistance Bands', 'Gymnastic Rings', 'Ab Wheel', 'Plyo Box', 'Exercise / Stability Ball', 'Cable Ankle Strap', 'Bodyweight Only', 'Foam Roller', 'Lacrosse Ball'],
 };
 
 const PRESETS = {
@@ -308,7 +308,14 @@ export default function App() {
     };
   }, [sessionHistory]);
 
-  const hasEq = (ex) => ex.eq.some((e) => equipment.includes(e));
+  // Keep the familiar exercise/stability/Swiss-ball names interchangeable.
+  // Existing saved settings using the old "Stability Ball" label remain valid.
+  const hasEq = (ex) => ex.eq.every((required) => {
+    if (required === 'Exercise / Stability Ball') {
+      return equipment.includes('Exercise / Stability Ball') || equipment.includes('Stability Ball');
+    }
+    return equipment.includes(required);
+  });
 
   // Never silently prescribe equipment the user has not selected.
   const pickByPattern = (pattern, offset = 0, allowedRegion = null) => {
