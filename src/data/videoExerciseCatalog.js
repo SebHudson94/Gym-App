@@ -920,13 +920,13 @@ export const videoMetadataById = {
     "sourceName": "Stiff-Leg Deadlift"
   },
   "leg_curl": {
-    "slug": "leg-curl",
+    "slug": "seated-leg-curl",
     "cues": [
-      "Lie face down with hips pressed into the pad and roller just above the heels",
-      "Curl the heels toward the glutes by squeezing the hamstrings",
-      "Lower slowly to full knee extension without lifting the hips"
+      "Line the knee up with the machine pivot",
+      "Curl the pad under the seat",
+      "Return slowly, keep tension"
     ],
-    "sourceName": "Lying Leg Curl"
+    "sourceName": "Seated Leg Curl"
   },
   "exercise_ball_leg_curl": {
     "slug": "exercise-ball-leg-curl",
@@ -954,6 +954,15 @@ export const videoMetadataById = {
       "Lock out hips and knees together, then hinge back down under control"
     ],
     "sourceName": "Barbell Deadlift"
+  },
+  "lying_leg_curl": {
+    "slug": "leg-curl",
+    "cues": [
+      "Lie face down with hips pressed into the pad and roller just above the heels",
+      "Curl the heels toward the glutes by squeezing the hamstrings",
+      "Lower slowly to full knee extension without lifting the hips"
+    ],
+    "sourceName": "Lying Leg Curl"
   },
   "glute_ham_raise": {
     "slug": "glute-ham-raise",
@@ -1699,7 +1708,7 @@ export const additionalExercises = [
     "mins": 9,
     "fatigue": "low",
     "axial": false,
-    "bwFactor": 0.1,
+    "bwFactor": 0.08,
     "minKg": 2.5,
     "stepKg": 2.5,
     "videoSlug": "ez-bar-skullcrusher",
@@ -1946,7 +1955,7 @@ export const additionalExercises = [
     "mins": 7,
     "fatigue": "low",
     "axial": false,
-    "bwFactor": 0.1,
+    "bwFactor": 0.08,
     "minKg": 2.5,
     "stepKg": 2.5,
     "videoSlug": "ez-bar-preacher-curl",
@@ -2058,7 +2067,7 @@ export const additionalExercises = [
     "mins": 10,
     "fatigue": "low",
     "axial": false,
-    "bwFactor": 0.1,
+    "bwFactor": 0.08,
     "minKg": 2.5,
     "stepKg": 2.5,
     "videoSlug": "reverse-grip-barbell-curl",
@@ -2081,7 +2090,7 @@ export const additionalExercises = [
     "fatigue": "low",
     "axial": false,
     "bwFactor": 0.08,
-    "minKg": 2,
+    "minKg": 2.5,
     "stepKg": 2.5,
     "videoSlug": "plate-pinch-carry",
     "videoCues": [
@@ -2702,7 +2711,7 @@ export const additionalExercises = [
     "fatigue": "low",
     "axial": false,
     "bwFactor": 0.08,
-    "minKg": 2,
+    "minKg": 2.5,
     "stepKg": 2.5,
     "videoSlug": "weighted-crunch",
     "videoCues": [
@@ -3197,7 +3206,7 @@ export const additionalExercises = [
     ]
   },
   {
-    "id": "leg_curl",
+    "id": "lying_leg_curl",
     "name": "Lying Leg Curl",
     "pattern": "hinge",
     "region": "lower",
@@ -3606,7 +3615,7 @@ export const additionalExercises = [
     "fatigue": "low",
     "axial": false,
     "bwFactor": 0.08,
-    "minKg": 2,
+    "minKg": 2.5,
     "stepKg": 2.5,
     "videoSlug": "knee-break-ankle-mobilization",
     "videoCues": [
