@@ -9,7 +9,7 @@ const SEGMENTS = [
 ];
 const COLOURS = {
   bar:'#aeb8c5', dumbbell:'#aeb8c5', bench:'#64748b',
-  machine:'#64748b', cable:'#94a3b8', floor:'#475569'
+  machine:'#64748b', cable:'#94a3b8', floor:'#475569', wheel:'#38bdf8'
 };
 
 function Equipment({ items = [] }) {
@@ -19,6 +19,7 @@ function Equipment({ items = [] }) {
         stroke={COLOURS[item.type] || '#94a3b8'}
         strokeWidth={item.type === 'bar' ? 7 : item.type === 'dumbbell' ? 8 : 4}
         strokeLinecap="round" />
+      {item.type === 'wheel' && <circle cx={item.x2} cy={item.y2} r={9} fill="#0f172a" stroke="#38bdf8" strokeWidth={4} />}
       {(item.type === 'bar' || item.type === 'dumbbell') && <>
         <circle cx={item.x1} cy={item.y1} r={item.type === 'bar' ? 7 : 5} fill="#64748b" />
         <circle cx={item.x2} cy={item.y2} r={item.type === 'bar' ? 7 : 5} fill="#64748b" />
