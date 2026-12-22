@@ -87,6 +87,29 @@ const EXERCISE_LIBRARY = [
   ...additionalExercises,
 ];
 
+// Attach catalogue video metadata to AI-generated exercises. Gemini may return a
+// new ID for an exercise swap, so resolve by canonical ID first and exercise name second.
+const normaliseExerciseName = (value = '') =>
+  value.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+const enrichExerciseVideo = (exercise) => {
+  const byId = EXERCISE_LIBRARY.find((item) => item.id === exercise.id);
+  const targetName = normaliseExerciseName(exercise.name);
+  const byName = byId || EXERCISE_LIBRARY.find(
+    (item) => normaliseExerciseName(item.name) === targetName
+  );
+  const metadata = byName?.videoSlug
+    ? { slug: byName.videoSlug, cues: byName.videoCues || [] }
+    : Object.values(videoMetadataById).find(
+        (item) => normaliseExerciseName(item.sourceName) === targetName
+      );
+  return {
+    ...exercise,
+    videoSlug: metadata?.slug || null,
+    videoCues: metadata?.cues || [],
+  };
+};
+
 const loadLS = (key, fallback) => {
   try {
     const raw = localStorage.getItem(key);
@@ -418,9 +441,10 @@ ${JSON.stringify(payload, null, 2)}`;
         throw new Error('Gemini returned an unexpected format (missing exercises array).');
       }
 
+      const enrichedExercises = parsed.exercises.map(enrichExerciseVideo);
       setAiOverrides((prev) => ({
         ...prev,
-        [overrideKey]: { exercises: parsed.exercises, summary: parsed.summary || 'Session updated.' },
+        [overrideKey]: { exercises: enrichedExercises, summary: parsed.summary || 'Session updated.' },
       }));
       setAiResponse(parsed.summary || 'Applied AI optimisation.');
     } catch (err) {
