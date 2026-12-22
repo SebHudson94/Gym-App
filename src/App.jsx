@@ -213,6 +213,7 @@ export default function App() {
   const [controlsOpen, setControlsOpen] = useState(() => loadLS('gym_ui_controls', true));
   const [historyOpen, setHistoryOpen] = useState(() => loadLS('gym_ui_history', false));
   const [sessionOpen, setSessionOpen] = useState(() => loadLS('gym_ui_session', true));
+  const [setupStep, setSetupStep] = useState(0);
   const [auditOpen, setAuditOpen] = useState(() => loadLS('gym_ui_audit', false));
 
   // Gemini API
@@ -704,6 +705,31 @@ ${JSON.stringify(payload, null, 2)}`;
             {recovery.label}
           </span>
         </header>
+
+        <section className="rounded-2xl border border-blue-500/20 bg-blue-950/20 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div><h2 className="text-sm font-semibold">Guided setup</h2><p className="text-[11px] text-slate-400">Configure the programme in a logical order. Your choices save automatically.</p></div>
+            <span className="text-xs text-blue-300">Step {setupStep + 1} of 4</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {['Goal & focus','Schedule','Equipment','Weights & profile'].map((label,index)=>(
+              <button key={label} onClick={()=>{
+                setSetupStep(index);
+                if(index===0){setSettingsOpen(true);setControlsOpen(true);}
+                if(index===1){setControlsOpen(true);}
+                if(index===2||index===3){setSettingsOpen(true);}
+              }} className={`rounded-lg border px-2 py-2 text-xs ${setupStep===index?'bg-blue-600 border-blue-500 text-white':'bg-slate-950 border-slate-800 text-slate-300'}`}>
+                {index+1}. {label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-slate-400">{[
+            'Choose your training goal and focus to shape exercise selection and progression.',
+            'Set weekly frequency, session duration and any exercise exclusions.',
+            'Select only equipment you can reliably access; exercise suggestions will respect this list.',
+            'Enter available bar and dumbbell weights, then optional profile details for conservative starting loads.'
+          ][setupStep]}</p>
+        </section>
 
         {/* Minimisable Settings (Profile, Training Goal, Equipment Inventory, Gemini API) */}
         <section className="bg-slate-900/70 rounded-2xl border border-slate-800 overflow-hidden">
