@@ -22,6 +22,13 @@ const targetReps = (value) => {
   return n.length > 1 ? Math.round((n[0]+n[n.length-1])/2) : n[0];
 };
 const muscleName = (s) => String(s || 'Other').replace(/\b\w/g, (c) => c.toUpperCase());
+const attainableBarLoads = (inventory) => {
+  const bars = kgList(inventory.barWeightsKg || inventory.barWeightKg);
+  const plates = kgList(inventory.barPlatesPerSide);
+  let totals = [0];
+  plates.forEach((plate) => { totals = [...new Set([...totals, ...totals.map((v) => Math.round((v + plate) * 100) / 100)])]; });
+  return [...new Set(bars.flatMap((bar) => totals.map((v) => Math.round((bar + 2 * v) * 100) / 100)))].sort((a,b)=>a-b);
+};
 
 export default function WorkoutWorkspace({
   day, programme = [], history = [], equipment = [], inventory = {},
@@ -174,15 +181,18 @@ export default function WorkoutWorkspace({
     const p = previousFor(ex);
     if (!p) return ex.suggestedLoad || 'Starter load';
     const rows = p.setDetails?.filter((s) => !s.warmup) || [];
-    const target = targetReps(ex.repRange);
-    const allHit = rows.length && rows.every((s) => Number(s.reps) >= target);
+    const repTargets = String(ex.repRange || '8-12').match(/\d+/g)?.map(Number) || [8,12];
+    const upperTarget = repTargets.at(-1);
+    const allHit = rows.length > 0 && rows.every((s) => Number(s.reps) >= upperTarget);
     const lastWeight = Number(rows.at(-1)?.weight ?? p.weight ?? ex.suggestedKg ?? 0);
     const step = Number(ex.stepKg) > 0 ? Number(ex.stepKg) : 2.5;
     const raw = allHit ? lastWeight + step : lastWeight;
     const dumbbells = /dumbbell|db_/i.test(ex.name + ' ' + ex.id);
-    const isBarbell = ex.eq?.includes('Barbell') || /barbell/i.test(ex.name);\n    const available = dumbbells ? kgList(inventory.dumbbellPerHand) : (isBarbell ? attainableBarLoads(inventory) : []);
+    const isBarbell = ex.eq?.includes('Barbell') || /barbell/i.test(ex.name);
+    const available = dumbbells ? kgList(inventory.dumbbellPerHand) : (isBarbell ? attainableBarLoads(inventory) : []);
     const constrained = available.length ? (available.filter((w) => w <= raw).at(-1) || available[0]) : raw;
-    return `${unit === 'lb' ? (constrained * 2.20462262).toFixed(1) : constrained} ${unit}${dumbbells ? ' / hand' : ''}${allHit ? ' · progression' : ' · repeat target'}`;
+    const displayed = unit === 'lb' ? (constrained * 2.20462262).toFixed(1) : constrained;
+    return displayed + ' ' + unit + (dumbbells ? ' / hand' : '') + (allHit ? ' · progression' : ' · repeat target');
   };
 
   const saveSession = () => {
