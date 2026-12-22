@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import ExerciseVideo from './components/ExerciseVideo.jsx';
+import WorkoutWorkspace from './components/WorkoutWorkspace.jsx';
 import { additionalExercises, videoMetadataById } from './data/videoExerciseCatalog.js';
 
 import {
@@ -993,131 +994,34 @@ ${JSON.stringify(payload, null, 2)}`;
         {aiError && <div className="text-xs p-2.5 rounded-xl bg-red-950/60 border border-red-800/60 text-red-300">{aiError}</div>}
         {aiResponse && <div className="text-xs p-2.5 rounded-xl bg-indigo-950/50 border border-indigo-500/30 text-indigo-200">{aiResponse}</div>}
 
-        {/* Minimisable Current Session (Card / Bubble Layout — No Horizontal Scroll) */}
-        <section className="bg-slate-900/70 rounded-2xl border border-slate-800 overflow-hidden">
-          <button onClick={() => setSessionOpen(!sessionOpen)} className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-slate-800/40">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="font-bold text-sm">{currentDay.title}</span>
-              <span className={`text-[11px] px-2.5 py-0.5 rounded-full ${currentDay.totalMins <= sessionCap ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
-                Est. {currentDay.totalMins} / {sessionCap} min
-              </span>
-            </div>
-            {sessionOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
-          </button>
-
-          {sessionOpen && (
-            <div className="p-3 md:p-4 pt-2 border-t border-slate-800/60 space-y-3">
-              {currentDay.exercises.length === 0 && (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-                  No suitable exercises match the selected equipment and training focus. Add the required equipment or choose another focus.
-                </div>
-              )}
-              {currentDay.exercises.map((ex) => {
-                const alternatives = EXERCISE_LIBRARY.filter((a) => a.pattern === ex.pattern && hasEq(a) && (!baseDay.allowedRegions || baseDay.allowedRegions.includes(a.region)));
-                const log = logs[ex.slotKey] || logs[ex.id] || { weight: '', reps: '', feeling: 'solid' };
-
-                return (
-                  <div key={ex.slotKey} className="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-3">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <h3 className="font-bold text-sm text-slate-100">{ex.name}</h3>
-                        <p className="text-[11px] text-slate-400">{ex.muscle} · {ex.pattern}</p>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        {ex.suggestedLoad && (
-                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-300">
-                            Start: {ex.suggestedLoad}
-                          </span>
-                        )}
-                        <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300">
-                          <Clock className="w-3 h-3 text-blue-400" /> {ex.estMins} min
-                        </span>
-                      </div>
-                    </div>
-
-                    {ex.progressionLoad && <p className="text-[11px] text-emerald-300">Next session target: {ex.progressionLoad.label} {ex.progressionLoad.reason === 'progress' ? '(progression)' : ex.progressionLoad.reason === 'reduce' ? '(reduced after grind)' : '(maintain)'}{ex.progressionLoad.limited ? ' · limited by available weights' : ''}</p>}
-                    {ex.belowInventoryMinimum && <p className="text-[11px] text-amber-300">Your lightest available weight exceeds the calculated starter target. Consider a lighter option or bodyweight variation.</p>}
-                    <ExerciseVideo exerciseId={ex.id} videoSlug={ex.videoSlug} videoCues={ex.videoCues} />
-
-                    <div className="grid grid-cols-2 gap-2 text-center">
-                      <div className="bg-slate-900/80 border border-slate-800/80 rounded-xl p-2">
-                        <div className="text-[10px] uppercase tracking-wider text-slate-400">Sets × Reps</div>
-                        <div className="text-xs font-semibold text-slate-100 mt-0.5">{ex.sets} × {ex.repRange}</div>
-                      </div>
-                      <div className="bg-slate-900/80 border border-slate-800/80 rounded-xl p-2">
-                        <div className="text-[10px] uppercase tracking-wider text-slate-400">Rest</div>
-                        <div className="text-xs font-semibold text-slate-100 mt-0.5">{ex.rest}</div>
-                      </div>
-                    </div>
-
-                    {alternatives.length > 0 && (
-                      <select
-                        value={ex.id}
-                        onChange={(e) => {
-                          setSwaps((prev) => ({ ...prev, [ex.slotKey]: e.target.value }));
-                          setLogs((prev) => {
-                            const next = { ...prev };
-                            delete next[ex.slotKey];
-                            delete next[ex.id];
-                            return next;
-                          });
-                        }}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200"
-                      >
-                        {alternatives.map((alt) => (
-                          <option key={alt.id} value={alt.id}>Swap: {alt.name}</option>
-                        ))}
-                      </select>
-                    )}
-
-                    <div className="pt-2 border-t border-slate-800/70 space-y-2">
-                      <div className="grid grid-cols-3 gap-2">
-                        <input
-                          type="number"
-                          placeholder={ex.suggestedKg ? `${ex.suggestedKg} kg` : 'kg'}
-                          value={log.weight}
-                          onChange={(e) => setLogs({ ...logs, [ex.slotKey]: { ...log, weight: e.target.value } })}
-                          className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
-                        />
-                        <input
-                          type="number"
-                          placeholder="reps"
-                          value={log.reps}
-                          onChange={(e) => setLogs({ ...logs, [ex.slotKey]: { ...log, reps: e.target.value } })}
-                          className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
-                        />
-                        <select
-                          value={log.feeling}
-                          onChange={(e) => setLogs({ ...logs, [ex.slotKey]: { ...log, feeling: e.target.value } })}
-                          className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
-                        >
-                          <option value="easy">Easy (+2.5)</option>
-                          <option value="solid">Solid (Hold)</option>
-                          <option value="grind">Grind (Ease)</option>
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-
-              <div className="pt-2 space-y-2">
-                <button
-                  onClick={handleSaveSession}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white transition"
-                >
-                  <Save className="w-4 h-4" />
-                  Save Completed Session (Logs Today's Date)
-                </button>
-                {saveNotice && (
-                  <div className="text-xs text-center p-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
-                    {saveNotice}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </section>
+        {/* Set-based workout workspace: active mode, rest timer, progression, summaries and history */}
+        <WorkoutWorkspace
+          day={currentDay}
+          programme={programme}
+          history={sessionHistory}
+          equipment={equipment}
+          inventory={equipmentWeights}
+          exerciseLibrary={EXERCISE_LIBRARY}
+          hasEq={hasEq}
+          goal={goal}
+          onSwap={(slotKey, exerciseId) => {
+            setSwaps((prev) => ({ ...prev, [slotKey]: exerciseId }));
+          }}
+          onComplete={(records, durationSeconds) => {
+            const volume = records.reduce((sum, ex) => sum + ex.setDetails.reduce((v, set) => v + (Number(set.weight) || 0) * (Number(set.reps) || 0), 0), 0);
+            const newEntry = {
+              id: Date.now(),
+              date: new Date().toISOString(),
+              title: currentDay.title,
+              goal: GOALS[goal].label,
+              durationSeconds,
+              volume,
+              exercises: records,
+            };
+            setSessionHistory((prev) => [newEntry, ...prev].slice(0, 100));
+            setSaveNotice('Workout saved to training history.');
+          }}
+        />
 
         {/* Minimisable Self-Audit */}
         <section className="bg-slate-900/70 rounded-2xl border border-slate-800 overflow-hidden">
