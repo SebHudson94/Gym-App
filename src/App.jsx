@@ -441,7 +441,26 @@ ${JSON.stringify(payload, null, 2)}`;
         throw new Error('Gemini returned an unexpected format (missing exercises array).');
       }
 
-      const enrichedExercises = parsed.exercises.map(enrichExerciseVideo);
+      const enrichedExercises = parsed.exercises.map((exercise) => {
+        const enriched = enrichExerciseVideo(exercise);
+        if (hasHistory) return enriched;
+
+        // Enforce the no-training-history beginner rule locally rather than
+        // relying on Gemini to follow the prompt's suggested loads and reps.
+        const targetName = normaliseExerciseName(enriched.name);
+        const definition = EXERCISE_LIBRARY.find((item) => item.id === enriched.id)
+          || EXERCISE_LIBRARY.find((item) => normaliseExerciseName(item.name) === targetName);
+        const originalSlot = currentDay.exercises.find((item) => item.slotKey === enriched.slotKey);
+        const loadEstimate = estimateBeginnerWeight(definition || originalSlot, profile);
+
+        return {
+          ...enriched,
+          repRange: goal === 'strength' ? '8–10' : '8–12',
+          suggestedLoad: loadEstimate.label,
+          suggestedKg: loadEstimate.kg,
+          note: 'No training history recorded — conservative beginner starting load. Prioritise controlled technique before increasing weight.',
+        };
+      });
       setAiOverrides((prev) => ({
         ...prev,
         [overrideKey]: { exercises: enrichedExercises, summary: parsed.summary || 'Session updated.' },
