@@ -110,6 +110,37 @@ const enrichExerciseVideo = (exercise) => {
   };
 };
 
+const parseKgList = (value) => String(value || '').split(',').map((part) => Number(part.trim())).filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+
+const getAttainableBarbellLoads = (inventory) => {
+  const bar = Number(inventory.barWeightKg);
+  const plates = parseKgList(inventory.barPlatesPerSide);
+  if (!Number.isFinite(bar) || bar <= 0) return [];
+  let totals = [0];
+  plates.slice(0, 16).forEach((plate) => { totals = [...totals, ...totals.map((total) => total + plate)]; });
+  return [...new Set(totals.map((total) => Math.round((bar + 2 * total) * 100) / 100))].sort((a, b) => a - b);
+};
+
+const constrainLoadToInventory = (exercise, desiredKg, inventory) => {
+  const id = (exercise?.id || '').toLowerCase();
+  const name = (exercise?.name || '').toLowerCase();
+  const isDumbbell = id.includes('db_') || name.includes('dumbbell') || exercise?.eq?.includes('Dumbbells');
+  const isBarbell = id.includes('barbell') || name.includes('barbell') || exercise?.eq?.includes('Barbell');
+  let available = [];
+  if (isDumbbell) available = parseKgList(inventory.dumbbellPerHand);
+  else if (isBarbell && String(inventory.barWeightKg || '').trim()) available = getAttainableBarbellLoads(inventory);
+  if (!available.length) return { kg: desiredKg, constrained: false, belowMinimum: false };
+  const lower = available.filter((weight) => weight <= desiredKg);
+  const kg = lower.length ? lower[lower.length - 1] : available[0];
+  return { kg, constrained: true, belowMinimum: kg > desiredKg };
+};
+
+const estimateExerciseMinutes = (exercise, sets) => {
+  const restNumbers = String(exercise.rest || '90s').match(/\d+/g)?.map(Number) || [90];
+  const restSeconds = restNumbers.reduce((sum, value) => sum + value, 0) / restNumbers.length;
+  return Math.max(1, Math.ceil(sets * 1.25 + Math.max(0, sets - 1) * restSeconds / 60));
+};
+
 const loadLS = (key, fallback) => {
   try {
     const raw = localStorage.getItem(key);
@@ -146,6 +177,8 @@ export default function App() {
   const [constraints, setConstraints] = useState(() => loadLS('gym_constraints', ''));
   const [equipment, setEquipment] = useState(() => loadLS('gym_eq', PRESETS['Full Commercial Gym']));
   const [profile, setProfile] = useState(() => loadLS('gym_profile', { gender: 'male', heightCm: '', weightKg: '' }));
+  const [equipmentWeights, setEquipmentWeights] = useState(() => loadLS('gym_weight_inventory', { barWeightKg: '', barPlatesPerSide: '', dumbbellPerHand: '' }));
+  const [dataNotice, setDataNotice] = useState('');
   const [eqSearch, setEqSearch] = useState('');
   const [activeDay, setActiveDay] = useState(0);
   const [swaps, setSwaps] = useState(() => loadLS('gym_swaps', {}));
@@ -194,6 +227,7 @@ export default function App() {
     localStorage.setItem('gym_constraints', JSON.stringify(constraints));
     localStorage.setItem('gym_eq', JSON.stringify(equipment));
     localStorage.setItem('gym_profile', JSON.stringify(profile));
+    localStorage.setItem('gym_weight_inventory', JSON.stringify(equipmentWeights));
     localStorage.setItem('gym_swaps', JSON.stringify(swaps));
     localStorage.setItem('gym_logs', JSON.stringify(logs));
     localStorage.setItem('gym_session_history', JSON.stringify(sessionHistory));
@@ -203,7 +237,7 @@ export default function App() {
     localStorage.setItem('gym_ui_session', JSON.stringify(sessionOpen));
     localStorage.setItem('gym_ui_audit', JSON.stringify(auditOpen));
     localStorage.setItem('gym_ai_overrides', JSON.stringify(aiOverrides));
-  }, [goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, swaps, logs, sessionHistory, settingsOpen, controlsOpen, historyOpen, sessionOpen, auditOpen, aiOverrides]);
+  }, [goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps, logs, sessionHistory, settingsOpen, controlsOpen, historyOpen, sessionOpen, auditOpen, aiOverrides]);
 
   // Only completed sessions establish training experience; unfinished inputs do not.
   const hasHistory = sessionHistory.length > 0;
@@ -295,8 +329,10 @@ export default function App() {
         if (!chosen) return;
 
         const sets = isActiveRecovery ? 2 : Math.max(2, (hasHistory ? goalCfg.setsPerEx : Math.min(3, goalCfg.setsPerEx)) + recovery.setMod);
-        const estMins = Math.round(chosen.mins * (sets / 3));
-        const starter = estimateBeginnerWeight(chosen, profile);
+        const starterRaw = estimateBeginnerWeight(chosen, profile);
+        const starterLimit = constrainLoadToInventory(chosen, starterRaw.kg, equipmentWeights);
+        const starter = { ...starterRaw, kg: starterLimit.kg, label: starterRaw.kg === 0 ? 'Bodyweight' : `${starterLimit.kg} kg${starterRaw.isPerHand ? ' / hand' : ''}`, inventoryLimited: starterLimit.constrained, belowInventoryMinimum: starterLimit.belowMinimum };
+        const estMins = estimateExerciseMinutes(chosen, sets);
 
         if (totalMins + estMins <= sessionCap || exercises.length < 3) {
           totalMins += estMins;
@@ -309,6 +345,20 @@ export default function App() {
             estMins,
             suggestedLoad: starter.label,
             suggestedKg: starter.kg,
+            inventoryLimited: starter.inventoryLimited,
+            belowInventoryMinimum: starter.belowInventoryMinimum,
+            progressionLoad: (() => {
+              const previousSession = sessionHistory.find((session) => session.exercises?.some((entry) => entry.id === chosen.id));
+              const previous = previousSession?.exercises?.find((entry) => entry.id === chosen.id);
+              if (!previous) return null;
+              const upperRep = Number(String(goalCfg.repRange).match(/\d+/g)?.slice(-1)[0]) || 12;
+              const step = Number(chosen.stepKg) > 0 ? Number(chosen.stepKg) : 2.5;
+              let target = Number(previous.weight) || starter.kg;
+              if (previous.feeling === 'easy' && Number(previous.reps) >= upperRep) target += step;
+              else if (previous.feeling === 'grind') target = Math.max(0, target - step);
+              const available = constrainLoadToInventory(chosen, target, equipmentWeights);
+              return { kg: available.kg, label: `${available.kg} kg${starter.isPerHand ? ' / hand' : ''}`, changed: available.kg !== Number(previous.weight), limited: available.constrained };
+            })(),
             note: !hasHistory ? 'Beginner starter load — prioritise clean form before adding weight.' : goalCfg.progression,
           });
         }
@@ -322,7 +372,7 @@ export default function App() {
         allowedRegions,
       };
     });
-  }, [goal, focus, daysPerWeek, sessionCap, equipment, swaps, recovery.setMod, profile, hasHistory]);
+  }, [goal, focus, daysPerWeek, sessionCap, equipment, swaps, recovery.setMod, profile, hasHistory, sessionHistory, equipmentWeights]);
 
   const baseDay = programme[Math.min(activeDay, programme.length - 1)];
   const overrideKey = `${focus}-${baseDay.day}`;
@@ -417,6 +467,8 @@ export default function App() {
       constraints,
       recoveryFromLastSession: recovery,
       availableEquipment: equipment,
+      availableWeightInventory: equipmentWeights,
+      weightRule: 'Only suggest barbell and dumbbell loads that can be assembled from the supplied inventory. If inventory is blank, do not assume specific weights.',
       recentLogs: Object.fromEntries(Object.entries(logs).map(([id, log]) => [id, { weight: log.weight, reps: log.reps, feeling: log.feeling }])),
       lastSavedSessionDate: sessionHistory[0]?.date || null,
       currentDayExercises: currentDay.exercises.map((e) => ({
@@ -515,7 +567,9 @@ ${JSON.stringify(payload, null, 2)}`;
           videoSlug: definition.videoSlug,
           videoCues: definition.videoCues,
         });
-        const starter = estimateBeginnerWeight(definition, profile);
+        const starterRaw = estimateBeginnerWeight(definition, profile);
+        const starterLimit = constrainLoadToInventory(definition, starterRaw.kg, equipmentWeights);
+        const starter = { ...starterRaw, kg: starterLimit.kg, label: starterRaw.kg === 0 ? 'Bodyweight' : `${starterLimit.kg} kg${starterRaw.isPerHand ? ' / hand' : ''}` };
         return {
           ...enriched,
           sets: Math.max(1, Math.min(6, Math.round(Number(suggestion.sets) || original.sets))),
@@ -526,6 +580,8 @@ ${JSON.stringify(payload, null, 2)}`;
           rest: typeof suggestion.rest === 'string' ? suggestion.rest : original.rest,
           suggestedLoad: starter.label,
           suggestedKg: starter.kg,
+          inventoryLimited: starterLimit.constrained,
+          belowInventoryMinimum: starterLimit.belowMinimum,
           note: !hasHistory
             ? 'No completed training history — conservative beginner starting load. Prioritise controlled technique before increasing weight.'
             : (typeof suggestion.note === 'string' ? suggestion.note : original.note),
@@ -540,6 +596,54 @@ ${JSON.stringify(payload, null, 2)}`;
       setAiError(err.message || 'Failed to contact Gemini API.');
     } finally {
       setAiLoading(false);
+    }
+  };
+
+  const weeklyMuscleVolume = useMemo(() => {
+    const totals = {};
+    programme.forEach((day) => day.exercises.forEach((exercise) => {
+      const muscle = exercise.muscle || 'Other';
+      totals[muscle] = (totals[muscle] || 0) + Number(exercise.sets || 0);
+    }));
+    return Object.entries(totals).sort((a, b) => b[1] - a[1]);
+  }, [programme]);
+
+  const exportTrainingData = () => {
+    const backup = { version: 1, exportedAt: new Date().toISOString(), settings: { goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps }, sessionHistory };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `gym-engine-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setDataNotice('Training data exported.');
+  };
+
+  const importTrainingData = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const backup = JSON.parse(await file.text());
+      if (backup.version !== 1 || !backup.settings || !Array.isArray(backup.sessionHistory)) throw new Error('This is not a recognised Gym Engine backup.');
+      const s = backup.settings;
+      if (s.goal) setGoal(s.goal);
+      if (s.focus) setFocus(s.focus);
+      if (s.daysPerWeek) setDaysPerWeek(Math.max(1, Math.min(7, Number(s.daysPerWeek))));
+      if (s.sessionCap) setSessionCap(Number(s.sessionCap));
+      if (typeof s.constraints === 'string') setConstraints(s.constraints);
+      if (Array.isArray(s.equipment)) setEquipment(s.equipment);
+      if (s.profile) setProfile(s.profile);
+      if (s.equipmentWeights) setEquipmentWeights(s.equipmentWeights);
+      if (s.swaps) setSwaps(s.swaps);
+      setSessionHistory(backup.sessionHistory.slice(0, 100));
+      setLogs({});
+      setAiOverrides({});
+      setDataNotice('Backup imported. Your saved sessions and settings have been restored.');
+    } catch (error) {
+      setDataNotice(error.message || 'Could not import this backup.');
+    } finally {
+      event.target.value = '';
     }
   };
 
@@ -628,6 +732,20 @@ ${JSON.stringify(payload, null, 2)}`;
                     />
                   </div>
                 </div>
+              </div>
+
+              {/* Physical Weight Inventory */}
+              <div className="space-y-3 pt-3 border-t border-slate-800/60">
+                <div>
+                  <h3 className="text-xs font-semibold text-slate-200">Available Weight Inventory</h3>
+                  <p className="text-[11px] text-slate-400 mt-1">Enter the weights you physically own. Dumbbell values are per hand. Barbell plates are listed per side; repeat a value if you own multiple pairs. Leave a field blank if you do not want that equipment type constrained.</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div><label className="text-[11px] text-slate-400 block mb-1">Bar weight (kg)</label><input type="number" min="0" step="0.5" placeholder="e.g. 20" value={equipmentWeights.barWeightKg} onChange={(e) => setEquipmentWeights({ ...equipmentWeights, barWeightKg: e.target.value })} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" /></div>
+                  <div><label className="text-[11px] text-slate-400 block mb-1">Plate weights per side (kg)</label><input type="text" placeholder="1.25, 2.5, 5, 10, 20" value={equipmentWeights.barPlatesPerSide} onChange={(e) => setEquipmentWeights({ ...equipmentWeights, barPlatesPerSide: e.target.value })} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" /></div>
+                  <div><label className="text-[11px] text-slate-400 block mb-1">Dumbbell weights (kg / hand)</label><input type="text" placeholder="2, 4, 6, 8, 10, 12" value={equipmentWeights.dumbbellPerHand} onChange={(e) => setEquipmentWeights({ ...equipmentWeights, dumbbellPerHand: e.target.value })} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs" /></div>
+                </div>
+                <p className="text-[10px] text-slate-500">Barbell combinations are calculated from the bar plus matching plates on both sides. The app selects the heaviest available load not exceeding its target.</p>
               </div>
 
               {/* Training Goal */}
@@ -777,7 +895,16 @@ ${JSON.stringify(payload, null, 2)}`;
             {historyOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
           </button>
           {historyOpen && (
-            <div className="px-4 pb-4 pt-3 border-t border-slate-800/60 space-y-2">
+            <div className="px-4 pb-4 pt-3 border-t border-slate-800/60 space-y-3">
+              <div className="flex flex-wrap gap-2">
+                <button onClick={exportTrainingData} className="px-3 py-2 rounded-lg text-xs bg-blue-600/20 border border-blue-500/30 text-blue-200">Export backup</button>
+                <label className="px-3 py-2 rounded-lg text-xs bg-slate-800 border border-slate-700 text-slate-200 cursor-pointer">Import backup<input type="file" accept="application/json,.json" onChange={importTrainingData} className="hidden" /></label>
+              </div>
+              {dataNotice && <p className="text-[11px] text-emerald-300">{dataNotice}</p>}
+              <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
+                <h3 className="text-xs font-semibold text-slate-200">Planned weekly muscle-group volume</h3>
+                {weeklyMuscleVolume.length ? weeklyMuscleVolume.map(([muscle, sets]) => <div key={muscle} className="flex justify-between text-[11px] text-slate-300"><span>{muscle}</span><span>{sets} sets</span></div>) : <p className="text-[11px] text-slate-400">No planned exercises to analyse.</p>}
+              </div>
               {sessionHistory.length === 0 ? (
                 <p className="text-xs text-slate-400">No saved sessions yet. Tap <strong>Save Completed Session</strong> at the bottom of your workout to log the date and track recovery automatically.</p>
               ) : (
@@ -877,6 +1004,8 @@ ${JSON.stringify(payload, null, 2)}`;
                       </div>
                     </div>
 
+                    {ex.progressionLoad && <p className="text-[11px] text-emerald-300">Next session target: {ex.progressionLoad.label} {ex.progressionLoad.changed ? '(progression)' : '(maintain)'}{ex.progressionLoad.limited ? ' · limited by available weights' : ''}</p>}
+                    {ex.belowInventoryMinimum && <p className="text-[11px] text-amber-300">Your lightest available weight exceeds the calculated starter target. Consider a lighter option or bodyweight variation.</p>}
                     <ExerciseVideo exerciseId={ex.id} videoSlug={ex.videoSlug} videoCues={ex.videoCues} />
 
                     <div className="grid grid-cols-2 gap-2 text-center">
@@ -980,7 +1109,7 @@ ${JSON.stringify(payload, null, 2)}`;
               </div>
               <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-blue-400 shrink-0" />
-                <span>Planned deload every 4th–6th week.</span>
+                <span>Session duration includes estimated work, rest intervals and setup time.</span>
               </div>
             </div>
           )}
