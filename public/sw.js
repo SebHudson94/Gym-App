@@ -1,40 +1,73 @@
-const CACHE_NAME = 'gym-engine-v2';
-const ASSETS = [
-  './manifest.json',
-  './icon.svg'
+const CACHE_NAME = 'gym-engine-v3';
+const APP_SHELL = [
+  new URL('./index.html', self.registration.scope).toString(),
+  new URL('./manifest.json', self.registration.scope).toString(),
+  new URL('./icon.svg', self.registration.scope).toString(),
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_SHELL))
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+      Promise.all(
+        keys
+          .filter((key) => key.startsWith('gym-engine-') && key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
+      )
+    ).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  if (event.request.url.includes('generativelanguage.googleapis.com')) return;
+  const request = event.request;
+  if (request.method !== 'GET') return;
 
-  // Network-first for HTML pages so new deployments always load
-  if (event.request.mode === 'navigate' || event.request.url.endsWith('.html')) {
-    event.respondWith(
-      fetch(event.request).catch(() => caches.match('./index.html'))
-    );
+  const url = new URL(request.url);
+  const scopeUrl = new URL(self.registration.scope);
+  // Leave Gemini, the exercise-video CDN and all other third-party requests online-only.
+  if (url.origin !== scopeUrl.origin || !url.href.startsWith(scopeUrl.href)) return;
+
+  if (request.mode === 'navigate' || url.pathname.endsWith('.html')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const response = await fetch(request);
+        if (response && response.ok) {
+          await cache.put(new URL('./index.html', self.registration.scope), response.clone());
+        }
+        return response;
+      } catch {
+        return (await cache.match(new URL('./index.html', self.registration.scope))) ||
+          new Response('The app is unavailable offline. Reconnect once to load it.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          });
+      }
+    })());
     return;
   }
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request);
-    })
-  );
+  // Cache same-origin JS, CSS, fonts and images after first successful network load.
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+
+    try {
+      const response = await fetch(request);
+      if (response && response.ok && response.type === 'basic') {
+        await cache.put(request, response.clone());
+      }
+      return response;
+    } catch {
+      return new Response('', { status: 504, statusText: 'Offline asset unavailable' });
+    }
+  })());
 });
