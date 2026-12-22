@@ -65,7 +65,7 @@ function measureRig(first) {
 }
 
 function makePose(raw, rig, exerciseId) {
-  const j = raw || {};
+  const j = raw?.j || raw || {};
   if (!j.shoulder && exerciseId === 'seated_row') {
     return {
       head: [105, 95], shoulder: [125, 145], hip: [205, 205],
@@ -92,7 +92,7 @@ function makePose(raw, rig, exerciseId) {
   const kneeGuide = point(j.knee, add(hip, [0, rig.thigh]));
   const floor = FLOOR_Y[exerciseId];
   if (floor && (exerciseId === 'push_up' || exerciseId === 'plank')) {
-    ankle = [ankle[0], floor - 25];
+    ankle = [ankle[0] - 15, floor - 25];
     foot = [ankle[0] + 25, floor];
   } else if (floor && floor === 350) {
     ankle = [ankle[0], Math.min(340, floor - 8)];
