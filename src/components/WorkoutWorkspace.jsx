@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import ExerciseVideo from './ExerciseVideo.jsx';
 import {
   Check, ChevronDown, ChevronUp, Clock, Copy, Dumbbell, Heart, Maximize2,
   Minimize2, Minus, Pause, Play, Plus, RotateCcw, Save, Search, SkipForward,
@@ -31,6 +32,7 @@ export default function WorkoutWorkspace({
   const [active, setActive] = useState(() => readStore('gym_workout_active', false));
   const [compact, setCompact] = useState(() => readStore('gym_workout_compact', false));
   const [activeOnly, setActiveOnly] = useState(false);
+  const [favouritesOnly, setFavouritesOnly] = useState(false);
   const [restDuration, setRestDuration] = useState(() => readStore('gym_rest_duration', 90));
   const [remaining, setRemaining] = useState(0);
   const [restRunning, setRestRunning] = useState(false);
@@ -196,7 +198,7 @@ export default function WorkoutWorkspace({
     setActive(false); setRestRunning(false); setRemaining(0); setElapsed(0); setActiveOnly(false);
   };
 
-  const startWorkout = () => { if (!active) { startedAt.current = Date.now(); setElapsed(0); } setActive(true); setActiveOnly(true); };
+  const startWorkout = () => { if (elapsed === 0) startedAt.current = Date.now(); setActive(true); setActiveOnly(true); };
   const toggleFavourite = (id) => setFavourites((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
   const move = (index, delta) => {
     const ids = exercises.map(keyFor); const target = index + delta;
@@ -258,6 +260,7 @@ export default function WorkoutWorkspace({
           <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} className="px-2.5 py-2 rounded-lg border border-slate-700 text-xs">{theme === 'dark' ? 'Light theme' : 'Dark theme'}</button>
           <button onClick={() => setCompact(!compact)} className="px-2.5 py-2 rounded-lg border border-slate-700 text-xs">{compact ? 'Expanded cards' : 'Compact cards'}</button>
           <button onClick={() => setActiveOnly(!activeOnly)} className="px-2.5 py-2 rounded-lg border border-slate-700 text-xs">{activeOnly ? 'Show all' : 'Active mode'}</button>
+          <button onClick={() => setFavouritesOnly(!favouritesOnly)} className="px-2.5 py-2 rounded-lg border border-slate-700 text-xs">{favouritesOnly ? 'All exercises' : 'Favourites'}</button>
           <button onClick={undo} disabled={!undoStack.length} className="px-2.5 py-2 rounded-lg border border-slate-700 text-xs disabled:opacity-40"><RotateCcw className="inline w-3 h-3 mr-1"/>Undo</button>
         </div>
       </div>
@@ -294,13 +297,13 @@ export default function WorkoutWorkspace({
       const key=keyFor(ex); const sets=setsFor(ex); const previous=previousFor(ex);
       const alternatives=exerciseLibrary.filter((a)=>a.id!==ex.id&&a.pattern===ex.pattern&&hasEq(a)&&(!day.allowedRegions||day.allowedRegions.includes(a.region)));
       const isOpen=expanded[key] ?? !compact;
-      if(activeOnly&&sets.every((s)=>s.done))return null;
+      if((activeOnly&&sets.every((s)=>s.done))||(favouritesOnly&&!favourites.includes(ex.id)))return null;
       return <section key={key} className={`rounded-2xl border p-3 space-y-3 ${panel}`}>
         <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><button onClick={()=>setExpanded((p)=>({...p,[key]:!isOpen}))} className="text-left font-semibold text-sm">{ex.name}</button><p className={`text-[11px] mt-1 ${muted}`}>{ex.muscle} · {ex.pattern} · {ex.eq?.join(', ')||'Custom'}</p></div><div className="flex gap-1"><button title="Favourite" onClick={()=>toggleFavourite(ex.id)} className={`p-2 rounded-lg ${favourites.includes(ex.id)?'text-pink-400':'text-slate-500'}`}><Heart className="w-4 h-4" fill={favourites.includes(ex.id)?'currentColor':'none'}/></button><button onClick={()=>move(index,-1)} className="p-2 text-slate-400"><ArrowUp className="w-4 h-4"/></button><button onClick={()=>move(index,1)} className="p-2 text-slate-400"><ArrowDown className="w-4 h-4"/></button><button onClick={()=>setExpanded((p)=>({...p,[key]:!isOpen}))} className="p-2 text-slate-400">{isOpen?<ChevronUp className="w-4 h-4"/>:<ChevronDown className="w-4 h-4"/>}</button></div></div>
         <div className="flex flex-wrap gap-2 text-[11px]"><span className="rounded-full bg-blue-500/15 text-blue-300 px-2 py-1">Suggested: {suggestionFor(ex)}</span><span className="rounded-full bg-slate-800 px-2 py-1">{ex.sets} × {ex.repRange}</span><span className="rounded-full bg-slate-800 px-2 py-1">Rest {ex.rest}</span></div>
         <p className={`text-[11px] ${muted}`}>{previousLabel(ex)}</p>
         {isOpen&&<>
-          {ex.videoSlug&&<div className="text-xs text-slate-400">Exercise demonstration available above in the exercise library.</div>}
+          <ExerciseVideo exerciseId={ex.id} videoSlug={ex.videoSlug} videoCues={ex.videoCues || []} />
           {alternatives.length>0&&<label className="block text-xs">Exercise substitution<select value={ex.id} onChange={(e)=>onSwap(ex.slotKey,e.target.value)} className="mt-1 w-full rounded-lg bg-slate-950 border border-slate-700 p-2 text-xs">{[ex,...alternatives].map((a)=><option key={a.id} value={a.id}>{a.name} · {a.muscle}</option>)}</select><span className={`block mt-1 ${muted}`}>Alternatives retain the movement pattern and respect selected equipment.</span></label>}
           <div className="space-y-2">{sets.map((s,i)=><div key={i} className={`grid grid-cols-[auto_1fr_1fr_auto] gap-2 items-center rounded-xl p-2 ${s.done?'bg-emerald-950/40 border border-emerald-700/40':'bg-slate-950/70'}`}><span className="text-xs font-semibold text-slate-400 w-6">{s.warmup?'W':i+1}</span><label className="text-[10px] text-slate-400">kg<input type="number" inputMode="decimal" min="0" step="0.5" value={s.weight} onChange={(e)=>updateSet(ex,i,{weight:e.target.value})} className="block w-full min-w-0 mt-1 rounded-md bg-slate-900 border border-slate-700 px-2 py-2 text-sm text-white"/></label><label className="text-[10px] text-slate-400">Reps<input type="number" inputMode="numeric" min="0" step="1" value={s.reps} onChange={(e)=>updateSet(ex,i,{reps:e.target.value})} className="block w-full min-w-0 mt-1 rounded-md bg-slate-900 border border-slate-700 px-2 py-2 text-sm text-white"/></label><button onClick={()=>toggleDone(ex,i)} className={`w-10 h-10 rounded-lg flex items-center justify-center ${s.done?'bg-emerald-600 text-white':'bg-slate-800 text-slate-300'}`} aria-label={s.done?'Undo completed set':'Complete set'}>{s.done?<Check className="w-5 h-5"/>:<Plus className="w-5 h-5"/>}</button></div>)}</div>
           <div className="flex flex-wrap gap-2"><button onClick={()=>addSet(ex,false)} className="text-xs px-3 py-2 rounded-lg border border-slate-700"><Plus className="inline w-3 h-3 mr-1"/>Add set</button><button onClick={()=>addSet(ex,true)} className="text-xs px-3 py-2 rounded-lg border border-slate-700">Add warm-up</button><button onClick={()=>removeSet(ex,sets.length-1)} disabled={sets.length<=1} className="text-xs px-3 py-2 rounded-lg border border-slate-700 disabled:opacity-40"><Minus className="inline w-3 h-3 mr-1"/>Remove last</button><button onClick={()=>setSupersets((p)=>({...p,[key]:!p[key]}))} className={`text-xs px-3 py-2 rounded-lg border ${supersets[key]?'border-indigo-500 text-indigo-300':'border-slate-700'}"><Layers className="inline w-3 h-3 mr-1"/>Superset</button></div>
