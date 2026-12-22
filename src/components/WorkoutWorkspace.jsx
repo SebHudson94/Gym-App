@@ -240,6 +240,18 @@ export default function WorkoutWorkspace({
     programme.forEach((d) => d.exercises.forEach((e) => { totals[e.muscle || 'Other'] = (totals[e.muscle || 'Other'] || 0) + Number(e.sets || 0); }));
     return Object.entries(totals).sort((a,b)=>b[1]-a[1]);
   }, [programme]);
+  const recentVolumes = history.slice(0, 8).reverse().map((session) => ({
+    label: new Date(session.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+    volume: Number(session.volume) || (session.exercises || []).reduce((sum, ex) => sum + (ex.setDetails || []).reduce((v, set) => v + (Number(set.weight)||0)*(Number(set.reps)||0), 0), 0) || (Number(ex.weight)||0)*(Number(ex.reps)||0)*(Number(ex.sets)||1), 0)
+  }));
+  const maxVolume = Math.max(1, ...recentVolumes.map((v) => v.volume));
+  const personalRecords = Object.values(history.reduce((acc, session) => {
+    (session.exercises || []).forEach((ex) => {
+      const best = Math.max(0, ...(ex.setDetails || []).filter((set) => !set.warmup).map((set) => Number(set.weight)||0), Number(ex.weight)||0);
+      if (!acc[ex.id] || best > acc[ex.id].weight) acc[ex.id] = { id: ex.id, name: ex.name, weight: best };
+    });
+    return acc;
+  }, {})).sort((a,b) => b.weight-a.weight).slice(0,5);
   const exerciseOptions = exerciseLibrary.filter((e) => hasEq(e));
   const comparisonA = exerciseLibrary.find((e) => e.id === compareA);
   const comparisonB = exerciseLibrary.find((e) => e.id === compareB);
@@ -292,6 +304,12 @@ export default function WorkoutWorkspace({
       <div className="flex items-center gap-2"><BarChart3 className="w-4 h-4"/><h3 className="font-semibold text-sm">Training balance</h3></div>
       {muscleCoverage.map(([muscle,sets])=><div key={muscle}><div className="flex justify-between text-xs mb-1"><span>{muscleName(muscle)}</span><span>{sets} planned sets / week</span></div><div className="h-2 rounded-full bg-slate-700 overflow-hidden"><div className="h-full bg-blue-500" style={{width:`${Math.min(100,sets/Math.max(1,...muscleCoverage.map(x=>x[1]))*100)}%`}}/></div></div>)}
       <div className="pt-2 border-t border-slate-700"><div className="flex items-center gap-2 mb-2"><CalendarDays className="w-4 h-4"/><h4 className="text-xs font-semibold">Training calendar · {monthDays.label}</h4></div><div className="grid grid-cols-7 gap-1 text-center text-[10px] text-slate-400">{['S','M','T','W','T','F','S'].map((d,i)=><span key={i}>{d}</span>)}{monthDays.dates.map((d,i)=><span key={i} className={`rounded-md py-1.5 ${d&&monthDays.completed.has(d)?'bg-emerald-600 text-white':d?'bg-slate-950':''}`}>{d||''}</span>)}</div></div>
+    </section>}
+
+    {!activeOnly && history.length > 0 && <section className={`rounded-2xl border p-3 space-y-3 ${panel}`}>
+      <div className="flex items-center gap-2"><BarChart3 className="w-4 h-4"/><h3 className="font-semibold text-sm">Progress dashboard</h3></div>
+      <div><div className="text-xs font-semibold mb-2">Training volume · last {recentVolumes.length} sessions</div><div className="flex items-end gap-2 h-24">{recentVolumes.map((v,i)=><div key={i} className="flex-1 min-w-0 flex flex-col items-center justify-end gap-1"><div className="w-full rounded-t bg-blue-500/80" style={{height:`${Math.max(3,v.volume/maxVolume*72)}px`}}/><span className="text-[9px] text-slate-400 truncate w-full text-center">{v.label}</span></div>)}</div></div>
+      {personalRecords.length>0&&<div className="border-t border-slate-700 pt-2"><div className="text-xs font-semibold mb-2">Heaviest recorded working loads</div><div className="grid grid-cols-1 sm:grid-cols-2 gap-1">{personalRecords.map((p)=><div key={p.id} className="flex justify-between gap-2 text-xs"><span className="truncate">{p.name}</span><b>{p.weight} kg</b></div>)}</div></div>}
     </section>}
 
     {showCompare && <section className={`rounded-2xl border p-3 space-y-3 ${panel}`}><div className="flex justify-between"><h3 className="font-semibold text-sm">Exercise comparison</h3><button onClick={()=>setShowCompare(false)}><X className="w-4 h-4"/></button></div><div className="grid grid-cols-2 gap-2">{[compareA,setCompareA,compareB,setCompareB].filter((_,i)=>i%2===0).map((value,i)=><select key={i} value={value} onChange={(e)=>(i===0?setCompareA:setCompareB)(e.target.value)} className="min-w-0 rounded-lg bg-slate-950 border border-slate-700 p-2 text-xs"><option value="">Choose exercise</option>{exerciseLibrary.map((e)=><option key={e.id} value={e.id}>{e.name}</option>)}</select>)}</div>{comparisonA&&comparisonB&&<div className="grid grid-cols-2 gap-2 text-xs"><div className="rounded-xl bg-slate-950 p-3"><b>{comparisonA.name}</b><p className="mt-2">Muscle: {comparisonA.muscle}</p><p>Pattern: {comparisonA.pattern}</p><p>Equipment: {comparisonA.eq?.join(', ')}</p></div><div className="rounded-xl bg-slate-950 p-3"><b>{comparisonB.name}</b><p className="mt-2">Muscle: {comparisonB.muscle}</p><p>Pattern: {comparisonB.pattern}</p><p>Equipment: {comparisonB.eq?.join(', ')}</p></div></div>}</section>}
