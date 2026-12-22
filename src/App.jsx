@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import ExerciseVideo from './components/ExerciseVideo.jsx';
 import { additionalExercises, videoMetadataById } from './data/videoExerciseCatalog.js';
 
@@ -167,6 +167,24 @@ export default function App() {
   const [aiError, setAiError] = useState('');
   const [aiOverrides, setAiOverrides] = useState(() => loadLS('gym_ai_overrides', {}));
   const [saveNotice, setSaveNotice] = useState('');
+
+  // AI revisions are tied to the settings used to create them. Discard them
+  // when the training context changes so stale plans cannot override new settings.
+  const previousAiConfig = useRef(null);
+  useEffect(() => {
+    const signature = JSON.stringify({
+      goal, focus, daysPerWeek, sessionCap, constraints,
+      equipment: [...equipment].sort(),
+      profile,
+      swaps,
+      lastSessionId: sessionHistory[0]?.id || null,
+    });
+    if (previousAiConfig.current !== null && previousAiConfig.current !== signature) {
+      setAiOverrides({});
+      setAiResponse('');
+    }
+    previousAiConfig.current = signature;
+  }, [goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, swaps, sessionHistory]);
 
   useEffect(() => {
     localStorage.setItem('gym_goal', JSON.stringify(goal));
