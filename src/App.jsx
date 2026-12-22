@@ -205,7 +205,8 @@ export default function App() {
     localStorage.setItem('gym_ai_overrides', JSON.stringify(aiOverrides));
   }, [goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, swaps, logs, sessionHistory, settingsOpen, controlsOpen, historyOpen, sessionOpen, auditOpen, aiOverrides]);
 
-  // Only completed sessions establish training experience; unfinished inputs do not.\n  const hasHistory = sessionHistory.length > 0;
+  // Only completed sessions establish training experience; unfinished inputs do not.
+  const hasHistory = sessionHistory.length > 0;
 
   // Date-based recovery estimation from the last saved session
   const recovery = useMemo(() => {
