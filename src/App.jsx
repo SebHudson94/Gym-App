@@ -385,7 +385,7 @@ export default function App() {
     setSessionHistory((prev) => [newEntry, ...prev].slice(0, 100));
     setLogs((prev) => {
       const next = { ...prev };
-      currentDay.exercises.forEach((ex) => { delete next[ex.slotKey]; });
+      currentDay.exercises.forEach((ex) => { delete next[ex.slotKey]; delete next[ex.id]; });
       return next;
     });
     setSaveNotice(`Completed session saved (${new Date().toLocaleDateString('en-GB')}). Workout inputs cleared.`);
@@ -523,8 +523,7 @@ ${JSON.stringify(payload, null, 2)}`;
             ? (typeof suggestion.repRange === 'string' ? suggestion.repRange : original.repRange)
             : (goal === 'strength' ? '8–10' : '8–12'),
           rest: typeof suggestion.rest === 'string' ? suggestion.rest : original.rest,
-          suggestedLoad: hasHistory && validCandidate && typeof suggestion.suggestedLoad === 'string'
-            ? suggestion.suggestedLoad : starter.label,
+          suggestedLoad: starter.label,
           suggestedKg: starter.kg,
           note: !hasHistory
             ? 'No completed training history — conservative beginner starting load. Prioritise controlled technique before increasing weight.'
