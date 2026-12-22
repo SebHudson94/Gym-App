@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   Dumbbell, Calendar, AlertTriangle, CheckCircle2,
   ChevronDown, ChevronUp, Sparkles, Key, ShieldAlert,
-  History, Settings, Search, X, Save, RotateCcw, Clock
+  History, Settings, Search, Save, RotateCcw, Clock, User
 } from 'lucide-react';
 
 const GOALS = {
@@ -40,38 +40,38 @@ const PRESETS = {
 
 const EXERCISE_LIBRARY = [
   // Quads / Squat
-  { id: 'back_squat', name: 'Barbell Back Squat', pattern: 'squat', region: 'lower', muscle: 'Quads', eq: ['Barbell', 'Power Rack'], mins: 12, fatigue: 'high', axial: true },
-  { id: 'goblet_squat', name: 'Dumbbell Goblet Squat', pattern: 'squat', region: 'lower', muscle: 'Quads', eq: ['Dumbbells'], mins: 9, fatigue: 'medium', axial: false },
-  { id: 'leg_press', name: 'Leg Press', pattern: 'squat', region: 'lower', muscle: 'Quads', eq: ['Leg Press'], mins: 10, fatigue: 'medium', axial: false },
-  { id: 'hack_squat', name: 'Hack Squat', pattern: 'squat', region: 'lower', muscle: 'Quads', eq: ['Hack Squat'], mins: 10, fatigue: 'medium', axial: false },
-  { id: 'split_squat', name: 'Bulgarian Split Squat', pattern: 'squat', region: 'lower', muscle: 'Quads', eq: ['Dumbbells', 'Bodyweight Only'], mins: 10, fatigue: 'medium', axial: false },
+  { id: 'back_squat', name: 'Barbell Back Squat', pattern: 'squat', region: 'lower', muscle: 'Quads', eq: ['Barbell', 'Power Rack'], mins: 12, fatigue: 'high', axial: true, bwFactor: 0.45, minKg: 20, stepKg: 2.5 },
+  { id: 'goblet_squat', name: 'Dumbbell Goblet Squat', pattern: 'squat', region: 'lower', muscle: 'Quads', eq: ['Dumbbells'], mins: 9, fatigue: 'medium', axial: false, bwFactor: 0.16, minKg: 6, stepKg: 2 },
+  { id: 'leg_press', name: 'Leg Press', pattern: 'squat', region: 'lower', muscle: 'Quads', eq: ['Leg Press'], mins: 10, fatigue: 'medium', axial: false, bwFactor: 0.65, minKg: 20, stepKg: 5 },
+  { id: 'hack_squat', name: 'Hack Squat', pattern: 'squat', region: 'lower', muscle: 'Quads', eq: ['Hack Squat'], mins: 10, fatigue: 'medium', axial: false, bwFactor: 0.40, minKg: 10, stepKg: 5 },
+  { id: 'split_squat', name: 'Bulgarian Split Squat', pattern: 'squat', region: 'lower', muscle: 'Quads', eq: ['Dumbbells', 'Bodyweight Only'], mins: 10, fatigue: 'medium', axial: false, bwFactor: 0.0, minKg: 0, stepKg: 2 },
   // Posterior / Hinge
-  { id: 'rdl', name: 'Barbell Romanian Deadlift', pattern: 'hinge', region: 'lower', muscle: 'Hamstrings', eq: ['Barbell'], mins: 11, fatigue: 'high', axial: true },
-  { id: 'db_rdl', name: 'Dumbbell Romanian Deadlift', pattern: 'hinge', region: 'lower', muscle: 'Hamstrings', eq: ['Dumbbells'], mins: 9, fatigue: 'medium', axial: false },
-  { id: 'leg_curl', name: 'Seated/Lying Leg Curl', pattern: 'hinge', region: 'lower', muscle: 'Hamstrings', eq: ['Leg Curl'], mins: 7, fatigue: 'low', axial: false },
-  { id: 'glute_bridge', name: 'Single-Leg Glute Bridge', pattern: 'hinge', region: 'lower', muscle: 'Glutes', eq: ['Bodyweight Only'], mins: 7, fatigue: 'low', axial: false },
+  { id: 'rdl', name: 'Barbell Romanian Deadlift', pattern: 'hinge', region: 'lower', muscle: 'Hamstrings', eq: ['Barbell'], mins: 11, fatigue: 'high', axial: true, bwFactor: 0.45, minKg: 20, stepKg: 2.5 },
+  { id: 'db_rdl', name: 'Dumbbell Romanian Deadlift', pattern: 'hinge', region: 'lower', muscle: 'Hamstrings', eq: ['Dumbbells'], mins: 9, fatigue: 'medium', axial: false, bwFactor: 0.15, minKg: 6, stepKg: 2 },
+  { id: 'leg_curl', name: 'Seated/Lying Leg Curl', pattern: 'hinge', region: 'lower', muscle: 'Hamstrings', eq: ['Leg Curl'], mins: 7, fatigue: 'low', axial: false, bwFactor: 0.25, minKg: 10, stepKg: 2.5 },
+  { id: 'glute_bridge', name: 'Single-Leg Glute Bridge', pattern: 'hinge', region: 'lower', muscle: 'Glutes', eq: ['Bodyweight Only'], mins: 7, fatigue: 'low', axial: false, bwFactor: 0.0, minKg: 0, stepKg: 0 },
   // Horizontal Push
-  { id: 'bench_press', name: 'Barbell Bench Press', pattern: 'h_push', region: 'upper', muscle: 'Chest', eq: ['Barbell', 'Flat Bench'], mins: 11, fatigue: 'high', axial: false },
-  { id: 'db_bench', name: 'Dumbbell Bench Press', pattern: 'h_push', region: 'upper', muscle: 'Chest', eq: ['Dumbbells', 'Adjustable Bench'], mins: 9, fatigue: 'medium', axial: false },
-  { id: 'machine_chest', name: 'Machine Chest Press', pattern: 'h_push', region: 'upper', muscle: 'Chest', eq: ['Chest Press Machine'], mins: 8, fatigue: 'low', axial: false },
-  { id: 'push_up', name: 'Push-Up (3s Eccentric)', pattern: 'h_push', region: 'upper', muscle: 'Chest', eq: ['Bodyweight Only'], mins: 7, fatigue: 'low', axial: false },
+  { id: 'bench_press', name: 'Barbell Bench Press', pattern: 'h_push', region: 'upper', muscle: 'Chest', eq: ['Barbell', 'Flat Bench'], mins: 11, fatigue: 'high', axial: false, bwFactor: 0.35, minKg: 20, stepKg: 2.5 },
+  { id: 'db_bench', name: 'Dumbbell Bench Press', pattern: 'h_push', region: 'upper', muscle: 'Chest', eq: ['Dumbbells', 'Adjustable Bench'], mins: 9, fatigue: 'medium', axial: false, bwFactor: 0.12, minKg: 4, stepKg: 2 },
+  { id: 'machine_chest', name: 'Machine Chest Press', pattern: 'h_push', region: 'upper', muscle: 'Chest', eq: ['Chest Press Machine'], mins: 8, fatigue: 'low', axial: false, bwFactor: 0.25, minKg: 10, stepKg: 2.5 },
+  { id: 'push_up', name: 'Push-Up (3s Eccentric)', pattern: 'h_push', region: 'upper', muscle: 'Chest', eq: ['Bodyweight Only'], mins: 7, fatigue: 'low', axial: false, bwFactor: 0.0, minKg: 0, stepKg: 0 },
   // Vertical Push
-  { id: 'ohp', name: 'Overhead Press', pattern: 'v_push', region: 'upper', muscle: 'Shoulders', eq: ['Barbell', 'Power Rack'], mins: 9, fatigue: 'medium', axial: true },
-  { id: 'db_ohp', name: 'Seated Dumbbell Press', pattern: 'v_push', region: 'upper', muscle: 'Shoulders', eq: ['Dumbbells', 'Adjustable Bench'], mins: 8, fatigue: 'medium', axial: false },
-  { id: 'cable_lat_raise', name: 'Cable Lateral Raise', pattern: 'v_push', region: 'upper', muscle: 'Shoulders', eq: ['Cable Stack'], mins: 6, fatigue: 'low', axial: false },
-  { id: 'db_lat_raise', name: 'Dumbbell Lateral Raise', pattern: 'v_push', region: 'upper', muscle: 'Shoulders', eq: ['Dumbbells'], mins: 6, fatigue: 'low', axial: false },
+  { id: 'ohp', name: 'Overhead Press', pattern: 'v_push', region: 'upper', muscle: 'Shoulders', eq: ['Barbell', 'Power Rack'], mins: 9, fatigue: 'medium', axial: true, bwFactor: 0.25, minKg: 20, stepKg: 2.5 },
+  { id: 'db_ohp', name: 'Seated Dumbbell Press', pattern: 'v_push', region: 'upper', muscle: 'Shoulders', eq: ['Dumbbells', 'Adjustable Bench'], mins: 8, fatigue: 'medium', axial: false, bwFactor: 0.09, minKg: 4, stepKg: 1 },
+  { id: 'cable_lat_raise', name: 'Cable Lateral Raise', pattern: 'v_push', region: 'upper', muscle: 'Shoulders', eq: ['Cable Stack'], mins: 6, fatigue: 'low', axial: false, bwFactor: 0.05, minKg: 2.5, stepKg: 1.25 },
+  { id: 'db_lat_raise', name: 'Dumbbell Lateral Raise', pattern: 'v_push', region: 'upper', muscle: 'Shoulders', eq: ['Dumbbells'], mins: 6, fatigue: 'low', axial: false, bwFactor: 0.05, minKg: 2, stepKg: 1 },
   // Horizontal Pull
-  { id: 'bb_row', name: 'Barbell Bent-Over Row', pattern: 'h_pull', region: 'upper', muscle: 'Back', eq: ['Barbell'], mins: 9, fatigue: 'medium', axial: true },
-  { id: 'db_row', name: 'Chest-Supported / 1-Arm DB Row', pattern: 'h_pull', region: 'upper', muscle: 'Back', eq: ['Dumbbells'], mins: 8, fatigue: 'low', axial: false },
-  { id: 'seated_row', name: 'Seated Cable Row', pattern: 'h_pull', region: 'upper', muscle: 'Back', eq: ['Seated Row', 'Cable Stack'], mins: 8, fatigue: 'low', axial: false },
+  { id: 'bb_row', name: 'Barbell Bent-Over Row', pattern: 'h_pull', region: 'upper', muscle: 'Back', eq: ['Barbell'], mins: 9, fatigue: 'medium', axial: true, bwFactor: 0.35, minKg: 20, stepKg: 2.5 },
+  { id: 'db_row', name: 'Chest-Supported / 1-Arm DB Row', pattern: 'h_pull', region: 'upper', muscle: 'Back', eq: ['Dumbbells'], mins: 8, fatigue: 'low', axial: false, bwFactor: 0.14, minKg: 6, stepKg: 2 },
+  { id: 'seated_row', name: 'Seated Cable Row', pattern: 'h_pull', region: 'upper', muscle: 'Back', eq: ['Seated Row', 'Cable Stack'], mins: 8, fatigue: 'low', axial: false, bwFactor: 0.30, minKg: 10, stepKg: 2.5 },
   // Vertical Pull
-  { id: 'pull_up', name: 'Pull-Up / Chin-Up', pattern: 'v_pull', region: 'upper', muscle: 'Lats', eq: ['Pull-Up Bar'], mins: 8, fatigue: 'medium', axial: false },
-  { id: 'lat_pulldown', name: 'Lat Pulldown', pattern: 'v_pull', region: 'upper', muscle: 'Lats', eq: ['Lat Pulldown', 'Cable Stack'], mins: 8, fatigue: 'low', axial: false },
-  { id: 'band_pulldown', name: 'Band-Assisted Pulldown', pattern: 'v_pull', region: 'upper', muscle: 'Lats', eq: ['Resistance Bands'], mins: 7, fatigue: 'low', axial: false },
+  { id: 'pull_up', name: 'Pull-Up / Chin-Up', pattern: 'v_pull', region: 'upper', muscle: 'Lats', eq: ['Pull-Up Bar'], mins: 8, fatigue: 'medium', axial: false, bwFactor: 0.0, minKg: 0, stepKg: 0 },
+  { id: 'lat_pulldown', name: 'Lat Pulldown', pattern: 'v_pull', region: 'upper', muscle: 'Lats', eq: ['Lat Pulldown', 'Cable Stack'], mins: 8, fatigue: 'low', axial: false, bwFactor: 0.32, minKg: 10, stepKg: 2.5 },
+  { id: 'band_pulldown', name: 'Band-Assisted Pulldown', pattern: 'v_pull', region: 'upper', muscle: 'Lats', eq: ['Resistance Bands'], mins: 7, fatigue: 'low', axial: false, bwFactor: 0.0, minKg: 0, stepKg: 0 },
   // Core
-  { id: 'plank', name: 'RKC / Weighted Plank', pattern: 'core', region: 'core', muscle: 'Core', eq: ['Bodyweight Only'], mins: 5, fatigue: 'low', axial: false },
-  { id: 'dead_bug', name: 'Dead Bug (Controlled)', pattern: 'core', region: 'core', muscle: 'Core', eq: ['Bodyweight Only'], mins: 5, fatigue: 'low', axial: false },
-  { id: 'ab_wheel', name: 'Ab Wheel Rollout', pattern: 'core', region: 'core', muscle: 'Core', eq: ['Ab Wheel'], mins: 6, fatigue: 'low', axial: false },
+  { id: 'plank', name: 'RKC / Weighted Plank', pattern: 'core', region: 'core', muscle: 'Core', eq: ['Bodyweight Only'], mins: 5, fatigue: 'low', axial: false, bwFactor: 0.0, minKg: 0, stepKg: 0 },
+  { id: 'dead_bug', name: 'Dead Bug (Controlled)', pattern: 'core', region: 'core', muscle: 'Core', eq: ['Bodyweight Only'], mins: 5, fatigue: 'low', axial: false, bwFactor: 0.0, minKg: 0, stepKg: 0 },
+  { id: 'ab_wheel', name: 'Ab Wheel Rollout', pattern: 'core', region: 'core', muscle: 'Core', eq: ['Ab Wheel'], mins: 6, fatigue: 'low', axial: false, bwFactor: 0.0, minKg: 0, stepKg: 0 },
 ];
 
 const loadLS = (key, fallback) => {
@@ -83,6 +83,25 @@ const loadLS = (key, fallback) => {
   }
 };
 
+// Conservative beginner starting weight calculator based on profile (no previous gym experience)
+const estimateBeginnerWeight = (ex, profile) => {
+  if (!ex || ex.bwFactor === 0) return { label: 'Bodyweight', kg: 0 };
+  const weightKg = Number(profile.weightKg) || 75;
+  const genderMult = profile.gender === 'female' ? 0.65 : profile.gender === 'other' ? 0.80 : 1.0;
+  // Slightly conservative for very tall lifters on long-lever compounds
+  const heightCm = Number(profile.heightCm) || 175;
+  const heightMult = heightCm > 190 && (ex.pattern === 'squat' || ex.pattern === 'hinge' || ex.pattern === 'h_push') ? 0.92 : 1.0;
+
+  const raw = weightKg * ex.bwFactor * genderMult * heightMult;
+  const step = ex.stepKg || 2.5;
+  const rounded = Math.max(ex.minKg || 0, Math.round(raw / step) * step);
+  const isPerHand = ex.id.startsWith('db_') && ex.id !== 'db_bench' ? false : ex.id.includes('db_');
+  const label = ex.id.includes('db_') && ex.id !== 'goblet_squat'
+    ? `${rounded} kg / hand`
+    : `${rounded} kg`;
+  return { label, kg: rounded, isPerHand };
+};
+
 export default function App() {
   const [goal, setGoal] = useState(() => loadLS('gym_goal', 'hypertrophy'));
   const [focus, setFocus] = useState(() => loadLS('gym_focus', 'upper'));
@@ -90,6 +109,7 @@ export default function App() {
   const [sessionCap, setSessionCap] = useState(() => loadLS('gym_cap', 45));
   const [constraints, setConstraints] = useState(() => loadLS('gym_constraints', ''));
   const [equipment, setEquipment] = useState(() => loadLS('gym_eq', PRESETS['Full Commercial Gym']));
+  const [profile, setProfile] = useState(() => loadLS('gym_profile', { gender: 'male', heightCm: '', weightKg: '' }));
   const [eqSearch, setEqSearch] = useState('');
   const [activeDay, setActiveDay] = useState(0);
   const [swaps, setSwaps] = useState(() => loadLS('gym_swaps', {}));
@@ -119,6 +139,7 @@ export default function App() {
     localStorage.setItem('gym_cap', JSON.stringify(sessionCap));
     localStorage.setItem('gym_constraints', JSON.stringify(constraints));
     localStorage.setItem('gym_eq', JSON.stringify(equipment));
+    localStorage.setItem('gym_profile', JSON.stringify(profile));
     localStorage.setItem('gym_swaps', JSON.stringify(swaps));
     localStorage.setItem('gym_logs', JSON.stringify(logs));
     localStorage.setItem('gym_session_history', JSON.stringify(sessionHistory));
@@ -128,17 +149,19 @@ export default function App() {
     localStorage.setItem('gym_ui_session', JSON.stringify(sessionOpen));
     localStorage.setItem('gym_ui_audit', JSON.stringify(auditOpen));
     localStorage.setItem('gym_ai_overrides', JSON.stringify(aiOverrides));
-  }, [goal, focus, daysPerWeek, sessionCap, constraints, equipment, swaps, logs, sessionHistory, settingsOpen, controlsOpen, historyOpen, sessionOpen, auditOpen, aiOverrides]);
+  }, [goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, swaps, logs, sessionHistory, settingsOpen, controlsOpen, historyOpen, sessionOpen, auditOpen, aiOverrides]);
+
+  const hasHistory = sessionHistory.length > 0 || Object.keys(logs).some((k) => logs[k]?.weight);
 
   // Date-based recovery estimation from the last saved session
   const recovery = useMemo(() => {
     if (sessionHistory.length === 0) {
       return {
-        label: 'Fresh / Ready',
-        detail: 'No previous session logged yet — using full baseline volume.',
+        label: 'Beginner Baseline',
+        detail: 'No session history yet — assuming no previous gym experience and setting conservative starter weights & reps.',
         setMod: 0,
         hoursSince: null,
-        badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+        badgeClass: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
       };
     }
     const last = sessionHistory[0];
@@ -213,19 +236,23 @@ export default function App() {
           ? swappedEx
           : pickByPattern(pat, d + idx, allowedRegions);
 
-        const sets = isActiveRecovery ? 2 : Math.max(2, goalCfg.setsPerEx + recovery.setMod);
+        const sets = isActiveRecovery ? 2 : Math.max(2, (hasHistory ? goalCfg.setsPerEx : Math.min(3, goalCfg.setsPerEx)) + recovery.setMod);
         const estMins = Math.round(chosen.mins * (sets / 3));
+        const starter = estimateBeginnerWeight(chosen, profile);
+
         if (totalMins + estMins <= sessionCap || exercises.length < 3) {
           totalMins += estMins;
           exercises.push({
             slotKey: swapKey,
             ...chosen,
             sets,
-            repRange: isActiveRecovery ? '12–15' : goalCfg.repRange,
-            rpe: isActiveRecovery ? '5–6 (4+ RIR)' : goalCfg.rpe,
+            repRange: isActiveRecovery ? '12–15' : (!hasHistory && goal === 'strength' ? '8–10' : goalCfg.repRange),
+            rpe: isActiveRecovery ? '5–6 (4+ RIR)' : (!hasHistory ? '6–7 (3–4 RIR)' : goalCfg.rpe),
             rest: isActiveRecovery ? '60s' : goalCfg.rest,
             estMins,
-            note: goalCfg.progression,
+            suggestedLoad: starter.label,
+            suggestedKg: starter.kg,
+            note: !hasHistory ? 'Beginner starter load — prioritise clean form before adding weight.' : goalCfg.progression,
           });
         }
       });
@@ -238,7 +265,7 @@ export default function App() {
         allowedRegions,
       };
     });
-  }, [goal, focus, daysPerWeek, sessionCap, equipment, swaps, recovery.setMod]);
+  }, [goal, focus, daysPerWeek, sessionCap, equipment, swaps, recovery.setMod, profile, hasHistory]);
 
   const baseDay = programme[Math.min(activeDay, programme.length - 1)];
   const overrideKey = `${focus}-${baseDay.day}`;
@@ -276,7 +303,7 @@ export default function App() {
         name: ex.name,
         sets: ex.sets,
         repRange: ex.repRange,
-        weight: logs[ex.id]?.weight || '',
+        weight: logs[ex.id]?.weight || ex.suggestedKg || '',
         reps: logs[ex.id]?.reps || '',
         feeling: logs[ex.id]?.feeling || 'solid',
         pain: !!logs[ex.id]?.pain,
@@ -303,6 +330,12 @@ export default function App() {
       focusRule: `STRICTLY keep all exercises within allowed regions: ${(baseDay.allowedRegions || ['upper', 'lower', 'core']).join(', ')}. Do NOT swap an upper-body exercise for a lower-body exercise or vice versa.`,
       daysPerWeek,
       sessionCapMinutes: sessionCap,
+      userProfile: {
+        gender: profile.gender,
+        heightCm: profile.heightCm || 'not specified',
+        weightKg: profile.weightKg || 'not specified',
+        assumedExperience: hasHistory ? 'Has logged session history' : 'Complete beginner (no previous gym experience — prescribe conservative starter weights and higher controlled reps)',
+      },
       constraints,
       recoveryFromLastSession: recovery,
       availableEquipment: equipment,
@@ -320,12 +353,14 @@ export default function App() {
         rpe: e.rpe,
         rest: e.rest,
         estMins: e.estMins,
+        suggestedLoad: e.suggestedLoad,
         note: e.note,
       })),
     };
 
     const prompt = `You are an evidence-based strength and conditioning coach. Use British English.
-Update the user's currentDayExercises based on their goal, focusRule, recoveryFromLastSession, joint constraints, availableEquipment, and recentLogs.
+Update the user's currentDayExercises based on their goal, focusRule, userProfile (gender, height, weight, assumedExperience), recoveryFromLastSession, joint constraints, availableEquipment, and recentLogs.
+If userProfile.assumedExperience indicates no previous gym experience, set conservative beginner suggestedLoad values and controlled reps (e.g. 8–12).
 NEVER violate focusRule.
 Return ONLY valid JSON with this exact schema:
 {
@@ -343,6 +378,7 @@ Return ONLY valid JSON with this exact schema:
       "rpe": "7–8 (2–3 RIR)",
       "rest": "90–120s",
       "estMins": 9,
+      "suggestedLoad": "20 kg",
       "note": "Brief progression or swap note"
     }
   ]
@@ -390,6 +426,10 @@ ${JSON.stringify(payload, null, 2)}`;
     setEquipment((prev) => prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]);
   };
 
+  const profileSummary = profile.weightKg || profile.heightCm
+    ? `${profile.gender}, ${profile.heightCm || '?'}cm, ${profile.weightKg || '?'}kg`
+    : 'No body stats';
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-3 md:p-6">
       <div className="max-w-4xl mx-auto space-y-4">
@@ -408,22 +448,69 @@ ${JSON.stringify(payload, null, 2)}`;
           </span>
         </header>
 
-        {/* Minimisable Settings (Training Goal, Equipment Inventory, Gemini API) */}
+        {/* Minimisable Settings (Profile, Training Goal, Equipment Inventory, Gemini API) */}
         <section className="bg-slate-900/70 rounded-2xl border border-slate-800 overflow-hidden">
           <button onClick={() => setSettingsOpen(!settingsOpen)} className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-slate-800/40">
             <div className="flex items-center gap-2.5 flex-wrap">
               <Settings className="w-4 h-4 text-blue-400" />
               <span className="font-semibold text-sm">Settings</span>
               <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-                {GOALS[goal].label} · {equipment.length} equipment · {apiKey ? 'API Ready' : 'Offline'}
+                {profileSummary} · {GOALS[goal].label} · {equipment.length} eq · {apiKey ? 'API Ready' : 'Offline'}
               </span>
             </div>
             {settingsOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
           </button>
           {settingsOpen && (
             <div className="px-4 pb-4 pt-3 border-t border-slate-800/60 space-y-5">
+              {/* Body Profile */}
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <User className="w-4 h-4 text-emerald-400" />
+                  <h3 className="text-xs font-semibold text-slate-200">Body Profile (Used for Starter Weights & Reps)</h3>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  {hasHistory
+                    ? 'Logged history detected — starter estimates serve as a fallback for new exercises.'
+                    : 'No session history yet — assuming no previous gym experience and setting conservative beginner weights & reps.'}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1">Gender</label>
+                    <select
+                      value={profile.gender}
+                      onChange={(e) => setProfile({ ...profile, gender: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs"
+                    >
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                      <option value="other">Other / Prefer not to say</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1">Height (cm)</label>
+                    <input
+                      type="number"
+                      placeholder="e.g., 178"
+                      value={profile.heightCm}
+                      onChange={(e) => setProfile({ ...profile, heightCm: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1">Weight (kg)</label>
+                    <input
+                      type="number"
+                      placeholder="e.g., 78"
+                      value={profile.weightKg}
+                      onChange={(e) => setProfile({ ...profile, weightKg: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Training Goal */}
-              <div>
+              <div className="pt-3 border-t border-slate-800/60">
                 <label className="text-xs font-semibold text-slate-300 block mb-1.5">Training Goal</label>
                 <select value={goal} onChange={(e) => setGoal(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm">
                   {Object.entries(GOALS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
@@ -653,9 +740,16 @@ ${JSON.stringify(payload, null, 2)}`;
                         <h3 className="font-bold text-sm text-slate-100">{ex.name}</h3>
                         <p className="text-[11px] text-slate-400">{ex.muscle} · {ex.pattern}</p>
                       </div>
-                      <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300">
-                        <Clock className="w-3 h-3 text-blue-400" /> {ex.estMins} min
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {ex.suggestedLoad && (
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-300">
+                            Start: {ex.suggestedLoad}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300">
+                          <Clock className="w-3 h-3 text-blue-400" /> {ex.estMins} min
+                        </span>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2 text-center">
@@ -689,7 +783,7 @@ ${JSON.stringify(payload, null, 2)}`;
                       <div className="grid grid-cols-3 gap-2">
                         <input
                           type="number"
-                          placeholder="kg"
+                          placeholder={ex.suggestedKg ? `${ex.suggestedKg} kg` : 'kg'}
                           value={log.weight}
                           onChange={(e) => setLogs({ ...logs, [ex.id]: { ...log, weight: e.target.value } })}
                           className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
