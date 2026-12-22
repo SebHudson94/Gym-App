@@ -135,6 +135,28 @@ const constrainLoadToInventory = (exercise, desiredKg, inventory) => {
   return { kg, constrained: true, belowMinimum: kg > desiredKg };
 };
 
+const recommendExerciseLoad = (exercise, starterKg, repRange, history, inventory) => {
+  const previousSession = history.find((session) => session.exercises?.some((entry) => entry.id === exercise.id));
+  const previous = previousSession?.exercises?.find((entry) => entry.id === exercise.id);
+  if (!previous) {
+    const initial = constrainLoadToInventory(exercise, starterKg, inventory);
+    return { kg: initial.kg, hasPrevious: false, limited: initial.constrained, belowMinimum: initial.belowMinimum };
+  }
+  const upperRep = Number(String(repRange).match(/\d+/g)?.slice(-1)[0]) || 12;
+  const step = Number(exercise.stepKg) > 0 ? Number(exercise.stepKg) : 2.5;
+  let target = Number(previous.weight) || starterKg;
+  let reason = 'maintain';
+  if (previous.feeling === 'easy' && Number(previous.reps) >= upperRep) {
+    target += step;
+    reason = 'progress';
+  } else if (previous.feeling === 'grind') {
+    target = Math.max(0, target - step);
+    reason = 'reduce';
+  }
+  const available = constrainLoadToInventory(exercise, target, inventory);
+  return { kg: available.kg, hasPrevious: true, previousKg: Number(previous.weight) || 0, reason, limited: available.constrained, belowMinimum: available.belowMinimum };
+};
+
 const estimateExerciseMinutes = (exercise, sets) => {
   const restNumbers = String(exercise.rest || '90s').match(/\d+/g)?.map(Number) || [90];
   const restSeconds = restNumbers.reduce((sum, value) => sum + value, 0) / restNumbers.length;
@@ -330,8 +352,14 @@ export default function App() {
 
         const sets = isActiveRecovery ? 2 : Math.max(2, (hasHistory ? goalCfg.setsPerEx : Math.min(3, goalCfg.setsPerEx)) + recovery.setMod);
         const starterRaw = estimateBeginnerWeight(chosen, profile);
-        const starterLimit = constrainLoadToInventory(chosen, starterRaw.kg, equipmentWeights);
-        const starter = { ...starterRaw, kg: starterLimit.kg, label: starterRaw.kg === 0 ? 'Bodyweight' : `${starterLimit.kg} kg${starterRaw.isPerHand ? ' / hand' : ''}`, inventoryLimited: starterLimit.constrained, belowInventoryMinimum: starterLimit.belowMinimum };
+        const nextLoad = recommendExerciseLoad(chosen, starterRaw.kg, goalCfg.repRange, sessionHistory, equipmentWeights);
+        const starter = {
+          ...starterRaw,
+          kg: nextLoad.kg,
+          label: nextLoad.kg === 0 ? 'Bodyweight' : `${nextLoad.kg} kg${starterRaw.isPerHand ? ' / hand' : ''}`,
+          inventoryLimited: nextLoad.limited,
+          belowInventoryMinimum: nextLoad.belowMinimum,
+        };
         const estMins = estimateExerciseMinutes(chosen, sets);
 
         if (totalMins + estMins <= sessionCap || exercises.length < 3) {
@@ -347,18 +375,13 @@ export default function App() {
             suggestedKg: starter.kg,
             inventoryLimited: starter.inventoryLimited,
             belowInventoryMinimum: starter.belowInventoryMinimum,
-            progressionLoad: (() => {
-              const previousSession = sessionHistory.find((session) => session.exercises?.some((entry) => entry.id === chosen.id));
-              const previous = previousSession?.exercises?.find((entry) => entry.id === chosen.id);
-              if (!previous) return null;
-              const upperRep = Number(String(goalCfg.repRange).match(/\d+/g)?.slice(-1)[0]) || 12;
-              const step = Number(chosen.stepKg) > 0 ? Number(chosen.stepKg) : 2.5;
-              let target = Number(previous.weight) || starter.kg;
-              if (previous.feeling === 'easy' && Number(previous.reps) >= upperRep) target += step;
-              else if (previous.feeling === 'grind') target = Math.max(0, target - step);
-              const available = constrainLoadToInventory(chosen, target, equipmentWeights);
-              return { kg: available.kg, label: `${available.kg} kg${starter.isPerHand ? ' / hand' : ''}`, changed: available.kg !== Number(previous.weight), limited: available.constrained };
-            })(),
+            progressionLoad: nextLoad.hasPrevious ? {
+              kg: nextLoad.kg,
+              label: `${nextLoad.kg} kg${starter.isPerHand ? ' / hand' : ''}`,
+              changed: nextLoad.reason === 'progress',
+              reason: nextLoad.reason,
+              limited: nextLoad.limited,
+            } : null,
             note: !hasHistory ? 'Beginner starter load — prioritise clean form before adding weight.' : goalCfg.progression,
           });
         }
@@ -568,8 +591,8 @@ ${JSON.stringify(payload, null, 2)}`;
           videoCues: definition.videoCues,
         });
         const starterRaw = estimateBeginnerWeight(definition, profile);
-        const starterLimit = constrainLoadToInventory(definition, starterRaw.kg, equipmentWeights);
-        const starter = { ...starterRaw, kg: starterLimit.kg, label: starterRaw.kg === 0 ? 'Bodyweight' : `${starterLimit.kg} kg${starterRaw.isPerHand ? ' / hand' : ''}` };
+        const nextLoad = recommendExerciseLoad(definition, starterRaw.kg, goal === 'strength' ? '8–10' : GOALS[goal].repRange, sessionHistory, equipmentWeights);
+        const starter = { ...starterRaw, kg: nextLoad.kg, label: nextLoad.kg === 0 ? 'Bodyweight' : `${nextLoad.kg} kg${starterRaw.isPerHand ? ' / hand' : ''}` };
         return {
           ...enriched,
           sets: Math.max(1, Math.min(6, Math.round(Number(suggestion.sets) || original.sets))),
@@ -580,8 +603,8 @@ ${JSON.stringify(payload, null, 2)}`;
           rest: typeof suggestion.rest === 'string' ? suggestion.rest : original.rest,
           suggestedLoad: starter.label,
           suggestedKg: starter.kg,
-          inventoryLimited: starterLimit.constrained,
-          belowInventoryMinimum: starterLimit.belowMinimum,
+          inventoryLimited: nextLoad.limited,
+          belowInventoryMinimum: nextLoad.belowMinimum,
           note: !hasHistory
             ? 'No completed training history — conservative beginner starting load. Prioritise controlled technique before increasing weight.'
             : (typeof suggestion.note === 'string' ? suggestion.note : original.note),
@@ -609,7 +632,7 @@ ${JSON.stringify(payload, null, 2)}`;
   }, [programme]);
 
   const exportTrainingData = () => {
-    const backup = { version: 1, exportedAt: new Date().toISOString(), settings: { goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps }, sessionHistory };
+    const backup = { version: 1, exportedAt: new Date().toISOString(), settings: { goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps }, sessionHistory, logs };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -637,7 +660,7 @@ ${JSON.stringify(payload, null, 2)}`;
       if (s.equipmentWeights) setEquipmentWeights(s.equipmentWeights);
       if (s.swaps) setSwaps(s.swaps);
       setSessionHistory(backup.sessionHistory.slice(0, 100));
-      setLogs({});
+      setLogs(backup.logs && typeof backup.logs === 'object' ? backup.logs : {});
       setAiOverrides({});
       setDataNotice('Backup imported. Your saved sessions and settings have been restored.');
     } catch (error) {
@@ -1004,7 +1027,7 @@ ${JSON.stringify(payload, null, 2)}`;
                       </div>
                     </div>
 
-                    {ex.progressionLoad && <p className="text-[11px] text-emerald-300">Next session target: {ex.progressionLoad.label} {ex.progressionLoad.changed ? '(progression)' : '(maintain)'}{ex.progressionLoad.limited ? ' · limited by available weights' : ''}</p>}
+                    {ex.progressionLoad && <p className="text-[11px] text-emerald-300">Next session target: {ex.progressionLoad.label} {ex.progressionLoad.reason === 'progress' ? '(progression)' : ex.progressionLoad.reason === 'reduce' ? '(reduced after grind)' : '(maintain)'}{ex.progressionLoad.limited ? ' · limited by available weights' : ''}</p>}
                     {ex.belowInventoryMinimum && <p className="text-[11px] text-amber-300">Your lightest available weight exceeds the calculated starter target. Consider a lighter option or bodyweight variation.</p>}
                     <ExerciseVideo exerciseId={ex.id} videoSlug={ex.videoSlug} videoCues={ex.videoCues} />
 
