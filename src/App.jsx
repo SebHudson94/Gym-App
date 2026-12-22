@@ -30,8 +30,8 @@ const FOCUSES = [
 const EQUIPMENT_CATEGORIES = {
   'Free Weights': ['Barbell', 'Dumbbells', 'Kettlebells', 'EZ Curl Bar', 'Trap Bar', 'Weight Plates'],
   'Racks & Benches': ['Power Rack', 'Flat Bench', 'Adjustable Bench', 'Dip Station', 'Pull-Up Bar'],
-  'Machines & Cables': ['Cable Stack', 'Lat Pulldown', 'Seated Row', 'Leg Press', 'Leg Curl', 'Leg Extension', 'Hack Squat', 'Smith Machine', 'Chest Press Machine'],
-  'Bodyweight & Accessories': ['Resistance Bands', 'Gymnastic Rings', 'Ab Wheel', 'Plyo Box', 'Stability Ball', 'Bodyweight Only', 'Foam Roller', 'Lacrosse Ball', 'Other Machines'],
+  'Machines & Cables': ['Cable Stack', 'Lat Pulldown', 'Seated Row', 'Leg Press', 'Leg Curl', 'Leg Extension', 'Hack Squat', 'Smith Machine', 'Chest Press Machine', 'Other Machines'],
+  'Bodyweight & Accessories': ['Resistance Bands', 'Gymnastic Rings', 'Ab Wheel', 'Plyo Box', 'Stability Ball', 'Bodyweight Only', 'Foam Roller', 'Lacrosse Ball'],
 };
 
 const PRESETS = {
