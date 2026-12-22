@@ -23,6 +23,15 @@ export default function ExerciseVideo({ exerciseId, videoSlug, videoCues = [] })
             ? 'The video could not be loaded. Check your connection and try again.'
             : 'No directly matched video is available for this exercise.'}
         </p>
+        {slug && (
+          <button
+            type="button"
+            onClick={() => setFailed(false)}
+            className="text-xs font-medium text-blue-300 hover:text-blue-200 underline underline-offset-2"
+          >
+            Retry video
+          </button>
+        )}
         {videoCues.length > 0 && (
           <ul className="list-disc pl-4 grid gap-1 text-[11px] leading-relaxed text-slate-400">
             {videoCues.slice(0, 3).map((cue, index) => <li key={index}>{cue}</li>)}
