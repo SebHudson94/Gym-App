@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  Dumbbell, Calendar, Clock, AlertTriangle, CheckCircle2, RefreshCw,
+  Dumbbell, Calendar, AlertTriangle, CheckCircle2,
   ChevronDown, ChevronUp, Sparkles, Key, ShieldAlert, Activity,
   History, Sliders, Search, X
 } from 'lucide-react';
@@ -100,6 +100,7 @@ export default function App() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResponse, setAiResponse] = useState('');
   const [aiError, setAiError] = useState('');
+  const [aiOverrides, setAiOverrides] = useState(() => loadLS('gym_ai_overrides', {}));
 
   useEffect(() => {
     localStorage.setItem('gym_goal', JSON.stringify(goal));
@@ -115,7 +116,8 @@ export default function App() {
     localStorage.setItem('gym_ui_readiness', JSON.stringify(readinessOpen));
     localStorage.setItem('gym_ui_history', JSON.stringify(historyOpen));
     localStorage.setItem('gym_ui_ai', JSON.stringify(aiOpen));
-  }, [goal, focus, daysPerWeek, sessionCap, experience, constraints, equipment, swaps, logs, readiness, readinessOpen, historyOpen, aiOpen]);
+    localStorage.setItem('gym_ai_overrides', JSON.stringify(aiOverrides));
+  }, [goal, focus, daysPerWeek, sessionCap, experience, constraints, equipment, swaps, logs, readiness, readinessOpen, historyOpen, aiOpen, aiOverrides]);
 
   const hasEq = (ex) => ex.eq.some((e) => equipment.includes(e));
   const readinessScore = ((readiness.sleep + readiness.soreness + readiness.stress) / 15) * 100;
@@ -178,7 +180,15 @@ export default function App() {
     });
   }, [goal, focus, daysPerWeek, sessionCap, equipment, swaps, setMod]);
 
-  const currentDay = programme[Math.min(activeDay, programme.length - 1)];
+  const baseDay = programme[Math.min(activeDay, programme.length - 1)];
+  const dayOverride = aiOverrides[baseDay.day];
+  const currentDay = dayOverride
+    ? {
+        ...baseDay,
+        totalMins: dayOverride.exercises.reduce((sum, e) => sum + (Number(e.estMins) || 0), 0),
+        exercises: dayOverride.exercises,
+      }
+    : baseDay;
 
   const loggedEntries = Object.entries(logs);
   const progressReadyCount = loggedEntries.filter(([, v]) => v.feeling === 'easy' && !v.pain).length;
@@ -213,8 +223,45 @@ export default function App() {
       readiness: { ...readiness, scorePercent: Math.round(readinessScore) },
       availableEquipment: equipment,
       recentLogs: logs,
-      currentDayExercises: currentDay.exercises.map((e) => ({ name: e.name, sets: e.sets, repRange: e.repRange, rpe: e.rpe })),
+      currentDayExercises: currentDay.exercises.map((e) => ({
+        slotKey: e.slotKey,
+        id: e.id,
+        name: e.name,
+        pattern: e.pattern,
+        muscle: e.muscle,
+        sets: e.sets,
+        repRange: e.repRange,
+        rpe: e.rpe,
+        rest: e.rest,
+        estMins: e.estMins,
+        note: e.note,
+      })),
     };
+
+    const prompt = `You are an evidence-based strength and conditioning coach. Use British English.
+Update the user's currentDayExercises based on their goal, readiness score, joint constraints, availableEquipment, and recentLogs.
+Return ONLY valid JSON with this exact schema:
+{
+  "summary": "One short sentence describing what you changed (or why no change was needed).",
+  "exercises": [
+    {
+      "slotKey": "keep original slotKey",
+      "id": "exercise id (keep original or use a new snake_case id if swapped)",
+      "name": "Exercise Name",
+      "pattern": "squat|hinge|h_push|v_push|h_pull|v_pull|core",
+      "muscle": "Primary Muscle",
+      "sets": 3,
+      "repRange": "8–12",
+      "rpe": "7–8 (2–3 RIR)",
+      "rest": "90–120s",
+      "estMins": 9,
+      "note": "Brief progression or swap note"
+    }
+  ]
+}
+
+User data:
+${JSON.stringify(payload, null, 2)}`;
 
     try {
       const res = await fetch(
@@ -223,20 +270,29 @@ export default function App() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            contents: [{
-              parts: [{
-                text: `You are an evidence-based strength and conditioning coach. Use British English. Do not diagnose injuries. Review this user's current training data and give concise, actionable optimisation tweaks (load progression, volume/fatigue adjustments, and exercise swaps if pain or equipment limits exist):
-
-${JSON.stringify(payload, null, 2)}`
-              }]
-            }]
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+            },
           }),
         }
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message || `HTTP ${res.status}`);
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response returned.';
-      setAiResponse(text);
+
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) throw new Error('No response returned from Gemini.');
+
+      const parsed = JSON.parse(rawText);
+      if (!Array.isArray(parsed.exercises) || parsed.exercises.length === 0) {
+        throw new Error('Gemini returned an unexpected format (missing exercises array).');
+      }
+
+      setAiOverrides((prev) => ({
+        ...prev,
+        [currentDay.day]: { exercises: parsed.exercises, summary: parsed.summary || 'Session updated.' },
+      }));
+      setAiResponse(`Table updated: ${parsed.summary || 'Applied AI optimisation to Day ' + currentDay.day + '.'}`);
     } catch (err) {
       setAiError(err.message || 'Failed to contact Gemini API.');
     } finally {
@@ -464,14 +520,31 @@ ${JSON.stringify(payload, null, 2)}`
                   <option value="gemini-4-neon">gemini-4-neon (Frontier)</option>
                 </select>
               </div>
-              <button
-                onClick={runGeminiOptimisation}
-                disabled={aiLoading}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                {aiLoading ? 'Optimising with Gemini...' : 'Optimise Current Session with Gemini'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={runGeminiOptimisation}
+                  disabled={aiLoading}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {aiLoading ? 'Optimising with Gemini...' : 'Optimise Current Session with Gemini'}
+                </button>
+                {aiOverrides[currentDay.day] && (
+                  <button
+                    onClick={() => {
+                      setAiOverrides((prev) => {
+                        const copy = { ...prev };
+                        delete copy[currentDay.day];
+                        return copy;
+                      });
+                      setAiResponse('');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-300"
+                  >
+                    Reset Day {currentDay.day} to Default
+                  </button>
+                )}
+              </div>
               {aiError && <div className="text-xs p-2.5 rounded-lg bg-red-950/60 border border-red-800/60 text-red-300">{aiError}</div>}
               {aiResponse && (
                 <div className="text-xs p-3 rounded-xl bg-slate-950 border border-indigo-500/30 whitespace-pre-wrap leading-relaxed text-slate-200">
@@ -490,7 +563,7 @@ ${JSON.stringify(payload, null, 2)}`
               onClick={() => setActiveDay(idx)}
               className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition ${activeDay === idx ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'}`}
             >
-              Day {p.day} · {p.totalMins} min
+              Day {p.day} · {aiOverrides[p.day] ? 'AI ' : ''}{p.totalMins} min
             </button>
           ))}
         </div>
