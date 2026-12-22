@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import ExerciseAnimation from './components/ExerciseAnimation.jsx';
+import ExerciseVideo from './components/ExerciseVideo.jsx';
 import EXERCISE_CUES from './animations/exerciseCues.js';
 import {
   Dumbbell, Calendar, AlertTriangle, CheckCircle2,
@@ -748,7 +748,7 @@ ${JSON.stringify(payload, null, 2)}`;
                       </div>
                     </div>
 
-                    <ExerciseAnimation exerciseId={ex.id} cue={EXERCISE_CUES[ex.id]} />
+                    <ExerciseVideo exerciseId={ex.id} cue={EXERCISE_CUES[ex.id]} />
 
                     <div className="grid grid-cols-2 gap-2 text-center">
                       <div className="bg-slate-900/80 border border-slate-800/80 rounded-xl p-2">
