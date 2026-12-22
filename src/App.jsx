@@ -489,7 +489,7 @@ ${JSON.stringify(payload, null, 2)}`;
       // Treat Gemini output as untrusted suggestions. Keep the existing slots,
       // resolve every exercise against the catalogue, and enforce equipment,
       // movement-pattern and focus restrictions locally.
-      const returnedBySlot = new Map(parsed.exercises.map((item) => [item.slotKey, item]));
+      const returnedBySlot = new Map(parsed.exercises.filter((item) => item && typeof item === 'object').map((item) => [item.slotKey, item]));
       const enrichedExercises = currentDay.exercises.map((original) => {
         const suggestion = returnedBySlot.get(original.slotKey) || {};
         const suggestedName = normaliseExerciseName(suggestion.name || '');
@@ -893,7 +893,15 @@ ${JSON.stringify(payload, null, 2)}`;
                     {alternatives.length > 0 && (
                       <select
                         value={ex.id}
-                        onChange={(e) => setSwaps({ ...swaps, [ex.slotKey]: e.target.value })}
+                        onChange={(e) => {
+                          setSwaps((prev) => ({ ...prev, [ex.slotKey]: e.target.value }));
+                          setLogs((prev) => {
+                            const next = { ...prev };
+                            delete next[ex.slotKey];
+                            delete next[ex.id];
+                            return next;
+                          });
+                        }}
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200"
                       >
                         {alternatives.map((alt) => (
