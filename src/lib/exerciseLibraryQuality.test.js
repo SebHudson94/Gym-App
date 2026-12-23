@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateExerciseLibrary, getExerciseLibrarySummary } from './exerciseLibraryQuality.js';
 
-const valid = { id: 'bench', name: 'Bench Press', pattern: 'h_push', region: 'upper', muscle: 'Chest', eq: ['Barbell'], mins: 8, fatigue: 'high' };
+const valid = { id: 'bench', name: 'Bench Press', pattern: 'h_push', region: 'upper', muscle: 'Chest', eq: ['Barbell'], mins: 8, fatigue: 'high', videoSlug: 'bench-press', videoCues: ['Set feet', 'Lower with control'] };
 
 test('accepts a complete exercise definition', () => {
   assert.deepEqual(validateExerciseLibrary([valid]), []);
@@ -24,4 +24,10 @@ test('summary exposes counts and actionable issues', () => {
   assert.equal(summary.total, 2);
   assert.equal(summary.errors, 1);
   assert.ok(summary.issues.some((issue) => issue.code === 'missing-name' && issue.severity === 'error'));
+});
+
+test('reports missing demonstration videos as warnings, not structural errors', () => {
+  const summary = getExerciseLibrarySummary([{ ...valid, videoSlug: null, videoCues: [] }]);
+  assert.equal(summary.errors, 0);
+  assert.equal(summary.warnings, 2);
 });
