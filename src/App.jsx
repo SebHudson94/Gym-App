@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import ExerciseVideo from './components/ExerciseVideo.jsx';
 import WorkoutWorkspace from './components/WorkoutWorkspace.jsx';
 import { additionalExercises, videoMetadataById } from './data/videoExerciseCatalog.js';
-import { optimiseWeeklyExerciseSelection, exerciseExposure } from './lib/exerciseOptimiser.js';
+import { optimiseWeeklyExerciseSelection, exerciseExposure, getTrainingAdaptation } from './lib/exerciseOptimiser.js';
 
 import {
   Dumbbell, Calendar, AlertTriangle, CheckCircle2, Menu, X,
@@ -268,6 +268,11 @@ export default function App() {
 
   // Only completed sessions establish training experience; unfinished inputs do not.
   const hasHistory = sessionHistory.length > 0;
+
+  const trainingAdaptation = useMemo(
+    () => getTrainingAdaptation(goal, focus, daysPerWeek, sessionHistory, EXERCISE_LIBRARY),
+    [goal, focus, daysPerWeek, sessionHistory]
+  );
 
   // Date-based recovery estimation from the last saved session
   const recovery = useMemo(() => {
@@ -972,8 +977,24 @@ ${JSON.stringify(payload, null, 2)}`;
               </div>
               {dataNotice && <p className="text-[11px] text-emerald-300">{dataNotice}</p>}
               <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
-                <h3 className="text-xs font-semibold text-slate-200">Planned weekly muscle-group volume</h3>
-                {weeklyMuscleVolume.length ? weeklyMuscleVolume.map(([muscle, sets]) => <div key={muscle} className="flex justify-between text-[11px] text-slate-300"><span>{muscle}</span><span>{sets} effective sets</span></div>) : <p className="text-[11px] text-slate-400">No planned exercises to analyse.</p>}
+                <div>
+                  <h3 className="text-xs font-semibold text-slate-200">Weekly volume targets & performance adaptation</h3>
+                  <p className="text-[10px] text-slate-500 mt-1">Evidence-informed effective-set targets. Secondary muscle work counts fractionally. Targets adapt only when repeated performance trends are detected.</p>
+                </div>
+                {Object.entries(trainingAdaptation.targets).map(([muscle, target]) => {
+                  const planned = weeklyMuscleVolume.find(([name]) => name.toLowerCase() === muscle)?.[1] || 0;
+                  const status = trainingAdaptation.performance[muscle]?.status || 'developing';
+                  const label = status === 'plateau' ? 'Plateau · target +1'
+                    : status === 'regressing' ? 'Decline · target −1'
+                      : status === 'progressing' ? 'Progressing · maintain'
+                        : 'Baseline · more data needed';
+                  return <div key={muscle} className="flex items-center justify-between gap-2 text-[11px] border-t border-slate-800/70 pt-1.5">
+                    <span className="text-slate-300 capitalize">{muscle}</span>
+                    <span className="text-slate-400 tabular-nums">{planned.toFixed(1)} / {target} sets</span>
+                    <span className={status === 'regressing' ? 'text-amber-300 text-right' : status === 'plateau' ? 'text-blue-300 text-right' : 'text-slate-500 text-right'}>{label}</span>
+                  </div>;
+                })}
+                {!sessionHistory.length && <p className="text-[10px] text-slate-500">Complete and save workouts to enable performance-based adjustments. No adjustment is made from incomplete sessions.</p>}
               </div>
               {sessionHistory.length === 0 ? (
                 <p className="text-xs text-slate-400">No saved sessions yet. Tap <strong>Save Completed Session</strong> at the bottom of your workout to log the date and track recovery automatically.</p>
