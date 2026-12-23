@@ -742,7 +742,7 @@ ${JSON.stringify(payload, null, 2)}`;
       'gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed',
       'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes',
       'gym_favourites', 'gym_supersets', 'gym_workout_templates', 'gym_workout_compact', 'gym_theme', 'gym_weight_unit',
-      'gym_custom_exercises', 'gym_custom_session_exercises',
+      'gym_custom_exercises', 'gym_custom_session_exercises', 'gym_workout_order',
     ].map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value != null)),
   });
 
@@ -808,7 +808,7 @@ ${JSON.stringify(payload, null, 2)}`;
       setSessionHistory(backup.sessionHistory.slice(0, 100));
       setLogs(backup.logs && typeof backup.logs === 'object' ? backup.logs : {});
       if (Array.isArray(backup.programmeVersions)) setProgrammeVersions(backup.programmeVersions.filter((version) => version && Array.isArray(version.programme) && version.settings && Number.isFinite(new Date(version.createdAt).getTime())).slice(0, 12));
-      if (backup.restoredProgramme && Array.isArray(backup.restoredProgramme.programme) && backup.restoredProgramme.settingsSignature) setRestoredProgramme(backup.restoredProgramme);
+      setRestoredProgramme(backup.restoredProgramme && Array.isArray(backup.restoredProgramme.programme) && backup.restoredProgramme.settingsSignature ? backup.restoredProgramme : null);
       const workspaceKeys = new Set(['gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed', 'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes', 'gym_favourites', 'gym_supersets', 'gym_workout_templates', 'gym_custom_exercises', 'gym_custom_session_exercises', 'gym_workout_compact', 'gym_theme', 'gym_weight_unit']);
       Object.entries(backup.workspaceState || {}).forEach(([key, value]) => {
         if (workspaceKeys.has(key) && typeof value === 'string') localStorage.setItem(key, value);
