@@ -78,7 +78,7 @@ export default function WorkoutWorkspace({
   const [customMuscle, setCustomMuscle] = useState('Other');
   const [customExercises, setCustomExercises] = useState(() => readStore('gym_custom_exercises', []));
   const [extraIds, setExtraIds] = useState(() => readStore('gym_custom_session_exercises', {}));
-  const [order, setOrder] = useState([]);
+  const [order, setOrder] = useState(() => readStore('gym_workout_order', []));
   const [undoStack, setUndoStack] = useState([]);
   const [theme, setTheme] = useState(() => readStore('gym_theme', 'dark'));
   const [unit, setUnit] = useState(() => readStore('gym_weight_unit', 'kg'));
@@ -109,6 +109,7 @@ export default function WorkoutWorkspace({
   useEffect(() => { writeStore('gym_theme', theme); }, [theme]);
   useEffect(() => { writeStore('gym_weight_unit', unit); }, [unit]);
   useEffect(() => { writeStore('gym_workout_elapsed', elapsed); }, [elapsed]);
+  useEffect(() => { writeStore('gym_workout_order', order); }, [order]);
   useEffect(() => { writeStore('gym_workout_started_at', startedAtTimestamp); }, [startedAtTimestamp]);
   useEffect(() => { writeStore('gym_workout_elapsed_base', elapsedAtStart.current); }, [elapsed, startedAtTimestamp]);
   useEffect(() => { writeStore('gym_rest_deadline', restRunning ? restDeadline : 0); }, [restRunning, restDeadline]);
@@ -153,12 +154,13 @@ export default function WorkoutWorkspace({
         localStorage.setItem('gym_workout_elapsed', JSON.stringify(elapsed));
         localStorage.setItem('gym_workout_started_at', JSON.stringify(startedAtTimestamp));
         localStorage.setItem('gym_workout_elapsed_base', JSON.stringify(elapsedAtStart.current));
+        localStorage.setItem('gym_workout_order', JSON.stringify(order));
         localStorage.setItem('gym_rest_deadline', JSON.stringify(restRunning ? restDeadline : 0));
       } catch {}
     };
     window.addEventListener('pagehide', persistOnExit);
     return () => window.removeEventListener('pagehide', persistOnExit);
-  }, [setData, active, elapsed, startedAtTimestamp, restRunning, restDeadline]);
+  }, [setData, active, elapsed, startedAtTimestamp, restRunning, restDeadline, order]);
   useEffect(() => {
     if (!active) return undefined;
     const request = async () => {
@@ -313,7 +315,7 @@ export default function WorkoutWorkspace({
       setElapsed(total);
     }
     setStartedAtTimestamp(0);
-    if (restRunning) { setRestRunning(false); setRestDeadline(0); }
+    if (restRunning) { const seconds = Math.max(0, Math.ceil((restDeadline - Date.now()) / 1000)); setRemaining(seconds); setRestRunning(false); setRestDeadline(0); }
     setActive(false);
   };
   const toggleFavourite = (id) => setFavourites((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
