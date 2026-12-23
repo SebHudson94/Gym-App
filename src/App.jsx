@@ -454,8 +454,8 @@ export default function App() {
   }, [goal, focus, daysPerWeek, sessionCap, equipment, swaps, profile, hasHistory, sessionHistory, equipmentWeights]);
 
   const programmeSettings = {
-    goal, focus, daysPerWeek, sessionCap, equipment: [...equipment].sort(),
-    equipmentWeights, swaps,
+    goal, focus, daysPerWeek, sessionCap, constraints, equipment: [...equipment].sort(),
+    profile, equipmentWeights, swaps,
   };
   const programmeSettingsSignature = JSON.stringify(programmeSettings);
   const programme = restoredProgramme?.settingsSignature === programmeSettingsSignature
@@ -476,6 +476,8 @@ export default function App() {
     if (settings.focus) setFocus(settings.focus);
     if (settings.daysPerWeek) setDaysPerWeek(settings.daysPerWeek);
     if (settings.sessionCap) setSessionCap(settings.sessionCap);
+    if (typeof settings.constraints === 'string') setConstraints(settings.constraints);
+    if (settings.profile) setProfile(settings.profile);
     if (Array.isArray(settings.equipment)) setEquipment(settings.equipment);
     if (settings.equipmentWeights) setEquipmentWeights(settings.equipmentWeights);
     if (settings.swaps) setSwaps(settings.swaps);
