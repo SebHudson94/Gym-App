@@ -61,7 +61,7 @@ export default function WorkoutWorkspace({
   const [restRunning, setRestRunning] = useState(() => readStore('gym_rest_deadline', 0) > Date.now());
   const [elapsed, setElapsed] = useState(() => readStore('gym_workout_elapsed', 0));
   const [startedAtTimestamp, setStartedAtTimestamp] = useState(() => readStore('gym_workout_started_at', 0));
-  const elapsedAtStart = useRef(readStore('gym_workout_elapsed', 0));
+  const elapsedAtStart = useRef(readStore('gym_workout_elapsed_base', readStore('gym_workout_elapsed', 0)));
   const [notes, setNotes] = useState(() => readStore('gym_exercise_notes', {}));
   const [favourites, setFavourites] = useState(() => readStore('gym_favourites', []));
   const [supersets, setSupersets] = useState(() => readStore('gym_supersets', {}));
@@ -110,6 +110,7 @@ export default function WorkoutWorkspace({
   useEffect(() => { writeStore('gym_weight_unit', unit); }, [unit]);
   useEffect(() => { writeStore('gym_workout_elapsed', elapsed); }, [elapsed]);
   useEffect(() => { writeStore('gym_workout_started_at', startedAtTimestamp); }, [startedAtTimestamp]);
+  useEffect(() => { writeStore('gym_workout_elapsed_base', elapsedAtStart.current); }, [elapsed, startedAtTimestamp]);
   useEffect(() => { writeStore('gym_rest_deadline', restRunning ? restDeadline : 0); }, [restRunning, restDeadline]);
 
   // Absolute timestamps keep workout and rest timers accurate across reloads
@@ -151,6 +152,7 @@ export default function WorkoutWorkspace({
         localStorage.setItem('gym_workout_active', JSON.stringify(active));
         localStorage.setItem('gym_workout_elapsed', JSON.stringify(elapsed));
         localStorage.setItem('gym_workout_started_at', JSON.stringify(startedAtTimestamp));
+        localStorage.setItem('gym_workout_elapsed_base', JSON.stringify(elapsedAtStart.current));
         localStorage.setItem('gym_rest_deadline', JSON.stringify(restRunning ? restDeadline : 0));
       } catch {}
     };
@@ -300,12 +302,16 @@ export default function WorkoutWorkspace({
       exercises.forEach((ex) => { delete next[keyFor(ex)]; });
       return next;
     });
-    setActive(false); setStartedAtTimestamp(0); setRestRunning(false); setRestDeadline(0); setRemaining(0); setElapsed(0); setActiveOnly(false);
+    setActive(false); setStartedAtTimestamp(0); elapsedAtStart.current = 0; setRestRunning(false); setRestDeadline(0); setRemaining(0); setElapsed(0); setActiveOnly(false);
   };
 
   const startWorkout = () => { elapsedAtStart.current = elapsed; setStartedAtTimestamp(Date.now()); setActive(true); setActiveOnly(true); };
   const pauseWorkout = () => {
-    if (startedAtTimestamp) setElapsed(elapsedAtStart.current + Math.max(0, Math.floor((Date.now() - startedAtTimestamp) / 1000)));
+    if (startedAtTimestamp) {
+      const total = elapsedAtStart.current + Math.max(0, Math.floor((Date.now() - startedAtTimestamp) / 1000));
+      elapsedAtStart.current = total;
+      setElapsed(total);
+    }
     setStartedAtTimestamp(0);
     setActive(false);
   };
