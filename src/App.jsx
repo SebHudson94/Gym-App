@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import ExerciseVideo from './components/ExerciseVideo.jsx';
 import WorkoutWorkspace from './components/WorkoutWorkspace.jsx';
 import { additionalExercises, videoMetadataById } from './data/videoExerciseCatalog.js';
-import { optimiseWeeklyExerciseSelection } from './lib/exerciseOptimiser.js';
+import { optimiseWeeklyExerciseSelection, exerciseExposure } from './lib/exerciseOptimiser.js';
 
 import {
   Dumbbell, Calendar, AlertTriangle, CheckCircle2, Menu, X,
@@ -631,10 +631,14 @@ ${JSON.stringify(payload, null, 2)}`;
   const weeklyMuscleVolume = useMemo(() => {
     const totals = {};
     programme.forEach((day) => day.exercises.forEach((exercise) => {
-      const muscle = exercise.muscle || 'Other';
-      totals[muscle] = (totals[muscle] || 0) + Number(exercise.sets || 0);
+      const sets = Number(exercise.sets || 0);
+      Object.entries(exerciseExposure(exercise)).forEach(([muscle, contribution]) => {
+        totals[muscle] = (totals[muscle] || 0) + sets * contribution;
+      });
     }));
-    return Object.entries(totals).sort((a, b) => b[1] - a[1]);
+    return Object.entries(totals)
+      .map(([muscle, sets]) => [muscle.replace(/\\b\\w/g, (letter) => letter.toUpperCase()), Math.round(sets * 10) / 10])
+      .sort((a, b) => b[1] - a[1]);
   }, [programme]);
 
   const exportTrainingData = () => {
@@ -969,7 +973,7 @@ ${JSON.stringify(payload, null, 2)}`;
               {dataNotice && <p className="text-[11px] text-emerald-300">{dataNotice}</p>}
               <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
                 <h3 className="text-xs font-semibold text-slate-200">Planned weekly muscle-group volume</h3>
-                {weeklyMuscleVolume.length ? weeklyMuscleVolume.map(([muscle, sets]) => <div key={muscle} className="flex justify-between text-[11px] text-slate-300"><span>{muscle}</span><span>{sets} sets</span></div>) : <p className="text-[11px] text-slate-400">No planned exercises to analyse.</p>}
+                {weeklyMuscleVolume.length ? weeklyMuscleVolume.map(([muscle, sets]) => <div key={muscle} className="flex justify-between text-[11px] text-slate-300"><span>{muscle}</span><span>{sets} effective sets</span></div>) : <p className="text-[11px] text-slate-400">No planned exercises to analyse.</p>}
               </div>
               {sessionHistory.length === 0 ? (
                 <p className="text-xs text-slate-400">No saved sessions yet. Tap <strong>Save Completed Session</strong> at the bottom of your workout to log the date and track recovery automatically.</p>
