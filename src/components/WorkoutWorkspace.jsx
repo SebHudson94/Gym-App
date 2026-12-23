@@ -305,7 +305,7 @@ export default function WorkoutWorkspace({
     setActive(false); setStartedAtTimestamp(0); elapsedAtStart.current = 0; setRestRunning(false); setRestDeadline(0); setRemaining(0); setElapsed(0); setActiveOnly(false);
   };
 
-  const startWorkout = () => { elapsedAtStart.current = elapsed; setStartedAtTimestamp(Date.now()); setActive(true); setActiveOnly(true); };
+  const startWorkout = () => { elapsedAtStart.current = elapsed; setStartedAtTimestamp(Date.now()); setActive(true); setActiveOnly(true); if (remaining > 0) startRest(remaining); };
   const pauseWorkout = () => {
     if (startedAtTimestamp) {
       const total = elapsedAtStart.current + Math.max(0, Math.floor((Date.now() - startedAtTimestamp) / 1000));
@@ -313,6 +313,7 @@ export default function WorkoutWorkspace({
       setElapsed(total);
     }
     setStartedAtTimestamp(0);
+    if (restRunning) { setRestRunning(false); setRestDeadline(0); }
     setActive(false);
   };
   const toggleFavourite = (id) => setFavourites((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
