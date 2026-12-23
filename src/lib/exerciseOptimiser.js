@@ -160,7 +160,9 @@ export function optimiseWeeklyExerciseSelection({
 
     const selected = ranked[0];
     if (!selected) return;
-    const minutes = Math.max(1, Math.ceil((Number(selected.candidate.mins) || 8) * (sets / 3)));
+    const restNumbers = String(selected.candidate.rest || (goal === 'strength' ? '180s' : '90s')).match(/\\d+/g)?.map(Number) || [90];
+    const restSeconds = restNumbers.reduce((sum, value) => sum + value, 0) / restNumbers.length;
+    const minutes = Math.max(1, Math.ceil(sets * 1.25 + Math.max(0, sets - 1) * restSeconds / 60));
     if (day.totalMins + minutes > sessionCap && day.exercises.length >= 3) return;
 
     day.totalMins += minutes;
