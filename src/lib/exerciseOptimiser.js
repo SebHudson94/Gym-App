@@ -123,10 +123,11 @@ export function targetVolumes(goal = 'hypertrophy', focus = 'full_body', days = 
   const performance = analyseTrainingPerformance(history, library);
   const sessionCount = new Set(history.map((session) => session.date).filter(Boolean)).size;
   const noviceFactor = sessionCount < 3 && goal === 'hypertrophy' ? 0.85 : 1;
-  const frequencyFactor = days >= 5 ? 1.05 : 1;
   const targets = {};
   Object.entries(baseline).forEach(([muscle, focusTarget]) => {
-    const scaled = profile.target * (focusTarget / 10) * noviceFactor * frequencyFactor;
+    const scaled = profile.target * (focusTarget / 10) * noviceFactor;
+    const localMin = Math.max(3, Math.min(profile.min, Math.floor(scaled * 0.75)));
+    const localMax = Math.min(20, Math.max(profile.max, Math.ceil(scaled * 1.6)));
     let target = Math.round(scaled);
     const trend = performance[muscle]?.status;
     // Adjust only after a repeated, corroborated trend and only within the
@@ -134,7 +135,7 @@ export function targetVolumes(goal = 'hypertrophy', focus = 'full_body', days = 
     // is progressing; maintain an effective stimulus while gains continue.
     if (trend === 'plateau') target += 1;
     if (trend === 'regressing') target -= 1;
-    targets[muscle] = Math.max(profile.min, Math.min(profile.max, target));
+    targets[muscle] = Math.max(localMin, Math.min(localMax, target));
   });
   return targets;
 }
@@ -178,7 +179,7 @@ function scoreCandidate(candidate, context) {
     const current = volume[muscle] || 0;
     const deficit = Math.max(0, target - current);
     const isPrimary = muscle === primaryMuscle;
-    const contributionWeight = isPrimary ? 1 : 0.35;
+    const contributionWeight = isPrimary ? 1 : factor;
     // Direct sets carry full weight; indirect work contributes partially.
     // Strongly penalise further direct volume once a muscle's weekly target is met.
     score += contributionWeight * (deficit > 0
