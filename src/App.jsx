@@ -167,7 +167,7 @@ const estimateExerciseMinutes = (exercise, sets) => {
 
 const recommendRestPeriod = (exercise, goal, isActiveRecovery = false) => {
   if (isActiveRecovery) return '45–60s';
-  const compound = ['squat', 'hinge', 'h_push', 'v_push', 'h_pull', 'v_pull'].includes(exercise.pattern);
+  const compound = exercise.fatigue !== 'low' && ['squat', 'hinge', 'h_push', 'v_push', 'h_pull', 'v_pull'].includes(exercise.pattern);
   if (goal === 'strength' && (compound || exercise.fatigue === 'high')) return '180–240s';
   if (compound && exercise.fatigue === 'high') return '150–180s';
   if (compound) return goal === 'endurance' ? '60–90s' : '90–150s';
@@ -187,7 +187,7 @@ const sequenceExercises = (items) => {
   return ordered;
 };
 const recentMuscleExposureHours = (history, muscle) => {
-  const target = String(muscle || '').toLowerCase();
+  const target = Object.keys(exerciseExposure({ muscle }))[0];
   const latest = history.reduce((max, session) => {
     const date = new Date(session.date).getTime();
     const hit = (session.exercises || []).some((entry) => (exerciseExposure(entry)[target] || 0) > 0);
