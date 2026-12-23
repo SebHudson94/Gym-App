@@ -247,6 +247,7 @@ export default function App() {
   const [programmeVersionNotice, setProgrammeVersionNotice] = useState('');
   const [lastBackupAt, setLastBackupAt] = useState(() => loadLS('gym_last_backup_at', null));
   const [backupReminderDismissed, setBackupReminderDismissed] = useState(false);
+  const [workspaceRestoreToken, setWorkspaceRestoreToken] = useState(0);
 
   // Minimisable section states
   const [settingsOpen, setSettingsOpen] = useState(() => loadLS('gym_ui_settings', false));
@@ -730,7 +731,7 @@ ${JSON.stringify(payload, null, 2)}`;
     programmeVersions,
     workspaceState: Object.fromEntries([
       'gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed',
-      'gym_workout_started_at', 'gym_rest_deadline', 'gym_exercise_notes',
+      'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_exercise_notes',
       'gym_favourites', 'gym_supersets', 'gym_workout_templates',
       'gym_custom_exercises', 'gym_custom_session_exercises',
     ].map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value != null)),
@@ -798,6 +799,7 @@ ${JSON.stringify(payload, null, 2)}`;
       Object.entries(backup.workspaceState || {}).forEach(([key, value]) => {
         if (key.startsWith('gym_') && typeof value === 'string') localStorage.setItem(key, value);
       });
+      if (backup.workspaceState) setWorkspaceRestoreToken((value) => value + 1);
       setRestoredProgramme(null);
       setAiOverrides({});
       setDataNotice('Backup imported and validated. Saved sessions, settings and programme versions have been restored.');
@@ -1129,7 +1131,7 @@ ${JSON.stringify(payload, null, 2)}`;
                 {programmeVersionNotice && <p className="text-[10px] text-emerald-300">{programmeVersionNotice}</p>}
                 {programmeVersions.slice(0, 5).map((version) => <div key={version.id} className="flex items-center justify-between gap-2 border-t border-slate-800 pt-2">
                   <div className="min-w-0"><p className="text-[11px] text-slate-200">{new Date(version.createdAt).toLocaleString('en-GB')}</p><p className="text-[10px] text-slate-500 truncate">{version.summary}</p></div>
-                  <button disabled={JSON.stringify(version.settings) !== programmeSettingsSignature} onClick={() => restoreProgrammeVersion(version)} className="min-h-10 shrink-0 px-3 rounded-lg border border-slate-700 text-[10px] disabled:opacity-40" title="Restore this programme snapshot">Restore</button>
+                  <button onClick={() => restoreProgrammeVersion(version)} className="min-h-10 shrink-0 px-3 rounded-lg border border-slate-700 text-[10px] disabled:opacity-40" title="Restore this programme snapshot">Restore</button>
                 </div>)}
               </div>
               <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
@@ -1240,6 +1242,7 @@ ${JSON.stringify(payload, null, 2)}`;
 
         {/* Set-based workout workspace: active mode, rest timer, progression, summaries and history */}
         <WorkoutWorkspace
+          key={workspaceRestoreToken}
           day={currentDay}
           programme={programme}
           history={sessionHistory}
