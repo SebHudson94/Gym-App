@@ -283,4 +283,4 @@ export function optimiseWeeklyExerciseSelection({
   return results.map(({ patterns, swapPrefix, isActiveRecovery, patternCounts, ...day }) => day);
 }
 
-export { exerciseExposure, targetVolumes };
+export { exerciseExposure };
