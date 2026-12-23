@@ -161,7 +161,7 @@ export function optimiseWeeklyExerciseSelection({
     }).sort((a, b) => b.score - a.score || a.candidate.id.localeCompare(b.candidate.id));
 
     const selected = ranked[0];
-    if (!selected || selected.score < -4.5) return;
+    if (!selected || (!validForced && selected.score < -4.5)) return;
     const restNumbers = String(selected.candidate.rest || (goal === 'strength' ? '180s' : '90s')).match(/\\d+/g)?.map(Number) || [90];
     const restSeconds = restNumbers.reduce((sum, value) => sum + value, 0) / restNumbers.length;
     const minutes = Math.max(1, Math.ceil(sets * 1.25 + Math.max(0, sets - 1) * restSeconds / 60));
