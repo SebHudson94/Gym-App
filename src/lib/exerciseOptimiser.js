@@ -75,7 +75,10 @@ export function analyseTrainingPerformance(history = [], library = []) {
     const date = normaliseDate(session.date);
     (session.exercises || []).forEach((entry) => {
       const definition = definitions.get(entry.id) || entry;
-      const sets = Array.isArray(entry.setDetails) && entry.setDetails.length
+      // Version 2 records contain completed working sets only. Older saved
+      // backups included uncompleted input rows, so use their first logged set
+      // as a conservative single observation rather than overcounting them.
+      const sets = entry.performanceDataVersion >= 2 && Array.isArray(entry.setDetails)
         ? entry.setDetails
         : [{ weight: entry.weight, reps: entry.reps }];
       const e1rm = estimatedOneRepMax(sets);
