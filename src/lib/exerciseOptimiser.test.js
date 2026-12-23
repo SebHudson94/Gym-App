@@ -69,11 +69,11 @@ test('fractional volume credits primary muscles fully and secondary movers by ha
   assert.equal(exposure.shoulders, 0.5);
 });
 
-test('hypertrophy targets centre on approximately ten weekly effective sets for major muscles', () => {
+test('new trainees start conservatively below the ten-set hypertrophy reference target', () => {
   const targets = targetVolumes('hypertrophy', 'upper', 3, [], library);
-  assert.equal(targets.chest, 10);
-  assert.equal(targets.back, 10);
-  assert.equal(targets.biceps, 6);
+  assert.equal(targets.chest, 9);
+  assert.equal(targets.back, 9);
+  assert.equal(targets.biceps, 5);
 });
 
 test('strength targets are lower than hypertrophy targets', () => {
