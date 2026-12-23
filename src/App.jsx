@@ -248,6 +248,7 @@ export default function App() {
   const [lastBackupAt, setLastBackupAt] = useState(() => loadLS('gym_last_backup_at', null));
   const [backupReminderDismissed, setBackupReminderDismissed] = useState(false);
   const [workspaceRestoreToken, setWorkspaceRestoreToken] = useState(0);
+  const [autoBackupCount, setAutoBackupCount] = useState(() => loadLS('gym_auto_backups', []).length);
 
   // Minimisable section states
   const [settingsOpen, setSettingsOpen] = useState(() => loadLS('gym_ui_settings', false));
@@ -831,10 +832,46 @@ ${JSON.stringify(payload, null, 2)}`;
       const previous = JSON.parse(localStorage.getItem('gym_auto_backups') || '[]');
       const snapshot = { createdAt: new Date().toISOString(), version: 2, settings: { goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps }, sessionHistory, logs, programmeVersions, restoredProgramme, workspaceState: Object.fromEntries(['gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed', 'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes', 'gym_favourites', 'gym_supersets', 'gym_workout_templates', 'gym_custom_exercises', 'gym_custom_session_exercises', 'gym_workout_compact', 'gym_theme', 'gym_weight_unit'].map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value != null)) };
       localStorage.setItem('gym_auto_backups', JSON.stringify([snapshot, ...previous].slice(0, 3)));
+      setAutoBackupCount(Math.min(3, previous.length + 1));
     } catch {
       setDataNotice('Automatic local backup could not be updated. Export a manual backup to protect your data.');
     }
   }, [sessionHistory, goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps, logs, programmeVersions]);
+
+  const restoreLatestLocalBackup = () => {
+    try {
+      const backups = JSON.parse(localStorage.getItem('gym_auto_backups') || '[]');
+      const backup = backups[0];
+      if (!backup || !Array.isArray(backup.sessionHistory) || !backup.settings) {
+        setDataNotice('No valid automatic local backup is available.');
+        return;
+      }
+      if (!window.confirm('Restore the latest local snapshot? This replaces the current saved training history and settings.')) return;
+      const s = backup.settings;
+      if (s.goal && GOALS[s.goal]) setGoal(s.goal);
+      if (s.focus && FOCUSES.some((item) => item.id === s.focus)) setFocus(s.focus);
+      if (s.daysPerWeek) setDaysPerWeek(Math.max(1, Math.min(7, Number(s.daysPerWeek))));
+      if (s.sessionCap) setSessionCap(Number(s.sessionCap));
+      if (typeof s.constraints === 'string') setConstraints(s.constraints);
+      if (Array.isArray(s.equipment)) setEquipment(s.equipment);
+      if (s.profile) setProfile(s.profile);
+      if (s.equipmentWeights) setEquipmentWeights(s.equipmentWeights);
+      if (s.swaps) setSwaps(s.swaps);
+      setSessionHistory(backup.sessionHistory.slice(0, 100));
+      setLogs(backup.logs && typeof backup.logs === 'object' ? backup.logs : {});
+      if (Array.isArray(backup.programmeVersions)) setProgrammeVersions(backup.programmeVersions.slice(0, 12));
+      setRestoredProgramme(backup.restoredProgramme || null);
+      const workspaceKeys = new Set(['gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed', 'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes', 'gym_favourites', 'gym_supersets', 'gym_workout_templates', 'gym_custom_exercises', 'gym_custom_session_exercises', 'gym_workout_compact', 'gym_theme', 'gym_weight_unit']);
+      Object.entries(backup.workspaceState || {}).forEach(([key, value]) => {
+        if (workspaceKeys.has(key) && typeof value === 'string') localStorage.setItem(key, value);
+      });
+      setWorkspaceRestoreToken((value) => value + 1);
+      setAiOverrides({});
+      setDataNotice('Latest automatic local snapshot restored (' + new Date(backup.createdAt).toLocaleString('en-GB') + ').');
+    } catch (error) {
+      setDataNotice(error.message || 'Could not restore the automatic local backup.');
+    }
+  };
 
   const toggleEq = (item) => {
     setEquipment((prev) => prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]);
@@ -1125,6 +1162,7 @@ ${JSON.stringify(payload, null, 2)}`;
               <div className="flex flex-wrap gap-2">
                 <button onClick={exportTrainingData} className="min-h-11 px-3 py-2 rounded-lg text-xs bg-blue-600/20 border border-blue-500/30 text-blue-200">Export full backup</button>
                 <button onClick={exportTrainingCsv} className="min-h-11 px-3 py-2 rounded-lg text-xs bg-slate-800 border border-slate-700 text-slate-200">Export CSV</button>
+                <button onClick={restoreLatestLocalBackup} disabled={!autoBackupCount} className="min-h-11 px-3 py-2 rounded-lg text-xs bg-slate-800 border border-slate-700 text-slate-200 disabled:opacity-40">Restore local snapshot ({autoBackupCount})</button>
                 <label className="min-h-11 flex items-center px-3 py-2 rounded-lg text-xs bg-slate-800 border border-slate-700 text-slate-200 cursor-pointer">Import backup<input type="file" accept="application/json,.json" onChange={importTrainingData} className="hidden" /></label>
               </div>
               {backupDue && !backupReminderDismissed && <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 flex flex-wrap items-center justify-between gap-2">
