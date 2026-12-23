@@ -102,13 +102,13 @@ export default function AnalyticsDashboard({ history = [], library = [], weeklyV
       }).length;
       return { from, count };
     });
-    const completed28 = history.filter((session) => now - new Date(session.date) <= 28 * 86400000).length;
+    const completed28 = history.filter((session) => { const age = now - new Date(session.date); return age >= 0 && age <= 28 * 86400000; }).length;
     const weeksWithTraining = weeks.filter((week) => week.count > 0).length;
     const average = weeks.reduce((sum, week) => sum + week.count, 0) / weeks.length;
     let streak = 0;
     for (let i = weeks.length - 1; i >= 0; i--) {
       if (weeks[i].count > 0) streak++;
-      else if (i !== weeks.length - 1) break;
+      else break;
     }
     const adherence = Math.min(100, Math.round(average / Math.max(1, daysPerWeek) * 100));
     return { weeks, completed28, weeksWithTraining, average, streak, adherence };
@@ -123,7 +123,7 @@ export default function AnalyticsDashboard({ history = [], library = [], weeklyV
           <label className="text-xs text-slate-400">Exercise<select aria-label="Exercise for performance chart" value={activeExercise} onChange={(event) => setSelectedExercise(event.target.value)} className="mt-1 w-full min-h-11 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white">{exerciseOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           <label className="text-xs text-slate-400">Metric<select aria-label="Performance chart metric" value={metric} onChange={(event) => setMetric(event.target.value)} className="mt-1 w-full min-h-11 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"><option value="e1rm">Estimated 1RM (kg)</option><option value="volume">Session volume (kg × reps)</option><option value="reps">Best set repetitions</option></select></label>
         </div>
-        {points.length >= 2 ? <TrendChart points={points} label={metric === 'e1rm' ? 'Estimated 1RM' : metric === 'volume' ? 'Session volume' : 'Best set repetitions'} unit={metric === 'reps' ? 'reps' : 'kg'} /> : <p className="text-xs text-slate-500 rounded-xl bg-slate-950 border border-slate-800 p-3">At least two saved exposures with usable data are needed to plot this metric.</p>}
+        {points.length >= 2 ? <TrendChart points={points} label={metric === 'e1rm' ? 'Estimated 1RM' : metric === 'volume' ? 'Session volume' : 'Best set repetitions'} unit={metric === 'reps' ? 'reps' : metric === 'volume' ? 'kg × reps' : 'kg'} /> : <p className="text-xs text-slate-500 rounded-xl bg-slate-950 border border-slate-800 p-3">At least two saved exposures with usable data are needed to plot this metric.</p>}
       </> : <p className="text-xs text-slate-500 rounded-xl bg-slate-950 border border-slate-800 p-3">Exercise trends will appear after completed workouts have been saved.</p>}
     </div>
     <div className="space-y-2">
