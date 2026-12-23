@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import ExerciseVideo from './components/ExerciseVideo.jsx';
 import WorkoutWorkspace from './components/WorkoutWorkspace.jsx';
 import { additionalExercises, videoMetadataById } from './data/videoExerciseCatalog.js';
+import { optimiseWeeklyExerciseSelection, exerciseExposure } from './lib/exerciseOptimiser.js';
 
 import {
   Dumbbell, Calendar, AlertTriangle, CheckCircle2, Menu, X,
@@ -342,26 +343,34 @@ export default function App() {
       posterior: { patterns: ['hinge', 'h_pull', 'hinge', 'v_pull', 'core'], regions: ['lower', 'upper', 'core'] },
       core_cond: { patterns: ['core', 'squat', 'h_push', 'h_pull', 'core'], regions: ['upper', 'lower', 'core'] },
     };
-
     const config = patternMap[focus] || patternMap.full_body;
-
-    return Array.from({ length: daysPerWeek }, (_, d) => {
+    const daySpecs = Array.from({ length: daysPerWeek }, (_, d) => {
       const isActiveRecovery = daysPerWeek === 7 && d === 6;
-      const dayPatterns = isActiveRecovery ? ['core', 'h_pull', 'squat'] : config.patterns;
-      const allowedRegions = isActiveRecovery ? null : config.regions;
-      const exercises = [];
-      let totalMins = 0;
-
-      dayPatterns.forEach((pat, idx) => {
-        const swapKey = `${focus}-${d}-${idx}`;
-        const swappedEx = swaps[swapKey] ? EXERCISE_LIBRARY.find((e) => e.id === swaps[swapKey]) : null;
-        const chosen = (swappedEx && hasEq(swappedEx) && swappedEx.pattern === pat &&
-          (!allowedRegions || allowedRegions.includes(swappedEx.region)))
-          ? swappedEx
-          : pickByPattern(pat, d + idx, allowedRegions);
-        if (!chosen) return;
-
-        const sets = isActiveRecovery ? 2 : Math.max(2, (hasHistory ? goalCfg.setsPerEx : Math.min(3, goalCfg.setsPerEx)) + recovery.setMod);
+      return {
+        day: d + 1,
+        title: isActiveRecovery ? 'Day 7: Active Recovery & Core' : `Day ${d + 1}: ${FOCUSES.find((f) => f.id === focus)?.label}`,
+        patterns: isActiveRecovery ? ['core', 'h_pull', 'squat'] : config.patterns,
+        allowedRegions: isActiveRecovery ? null : config.regions,
+        isActiveRecovery,
+        swapPrefix: `${focus}-${d}-`,
+      };
+    });
+    const selectedDays = optimiseWeeklyExerciseSelection({
+      days: daySpecs,
+      library: EXERCISE_LIBRARY,
+      hasEquipment: hasEq,
+      swaps,
+      goal,
+      focus,
+      sessionCap,
+      setsPerExercise: Math.max(2, (hasHistory ? goalCfg.setsPerEx : Math.min(3, goalCfg.setsPerEx)) + recovery.setMod),
+      history: sessionHistory,
+    });
+    return selectedDays.map((day) => ({
+      ...day,
+      exercises: day.exercises.map((chosen) => {
+        const isActiveRecovery = day.day === 7 && daysPerWeek === 7;
+        const sets = chosen.sets;
         const starterRaw = estimateBeginnerWeight(chosen, profile);
         const nextLoad = recommendExerciseLoad(chosen, starterRaw.kg, goalCfg.repRange, sessionHistory, equipmentWeights);
         const starter = {
@@ -372,40 +381,26 @@ export default function App() {
           belowInventoryMinimum: nextLoad.belowMinimum,
         };
         const estMins = estimateExerciseMinutes(chosen, sets);
-
-        if (totalMins + estMins <= sessionCap || exercises.length < 3) {
-          totalMins += estMins;
-          exercises.push({
-            slotKey: swapKey,
-            ...chosen,
-            sets,
-            repRange: isActiveRecovery ? '12–15' : (!hasHistory && goal === 'strength' ? '8–10' : goalCfg.repRange),
-            rest: isActiveRecovery ? '60s' : goalCfg.rest,
-            estMins,
-            suggestedLoad: starter.label,
-            suggestedKg: starter.kg,
-            inventoryLimited: starter.inventoryLimited,
-            belowInventoryMinimum: starter.belowInventoryMinimum,
-            progressionLoad: nextLoad.hasPrevious ? {
-              kg: nextLoad.kg,
-              label: `${nextLoad.kg} kg${starter.isPerHand ? ' / hand' : ''}`,
-              changed: nextLoad.reason === 'progress',
-              reason: nextLoad.reason,
-              limited: nextLoad.limited,
-            } : null,
-            note: !hasHistory ? 'Beginner starter load — prioritise clean form before adding weight.' : goalCfg.progression,
-          });
-        }
-      });
-
-      return {
-        day: d + 1,
-        title: isActiveRecovery ? 'Day 7: Active Recovery & Core' : `Day ${d + 1}: ${FOCUSES.find((f) => f.id === focus)?.label}`,
-        totalMins,
-        exercises,
-        allowedRegions,
-      };
-    });
+        return {
+          ...chosen,
+          repRange: isActiveRecovery ? '12–15' : (!hasHistory && goal === 'strength' ? '8–10' : goalCfg.repRange),
+          rest: isActiveRecovery ? '60s' : goalCfg.rest,
+          estMins,
+          suggestedLoad: starter.label,
+          suggestedKg: starter.kg,
+          inventoryLimited: starter.inventoryLimited,
+          belowInventoryMinimum: starter.belowInventoryMinimum,
+          progressionLoad: nextLoad.hasPrevious ? {
+            kg: nextLoad.kg,
+            label: `${nextLoad.kg} kg${starter.isPerHand ? ' / hand' : ''}`,
+            changed: nextLoad.reason === 'progress',
+            reason: nextLoad.reason,
+            limited: nextLoad.limited,
+          } : null,
+          note: !hasHistory ? 'Beginner starter load — prioritise clean form before adding weight.' : goalCfg.progression,
+        };
+      }),
+    }));
   }, [goal, focus, daysPerWeek, sessionCap, equipment, swaps, recovery.setMod, profile, hasHistory, sessionHistory, equipmentWeights]);
 
   const baseDay = programme[Math.min(activeDay, programme.length - 1)];
@@ -636,10 +631,14 @@ ${JSON.stringify(payload, null, 2)}`;
   const weeklyMuscleVolume = useMemo(() => {
     const totals = {};
     programme.forEach((day) => day.exercises.forEach((exercise) => {
-      const muscle = exercise.muscle || 'Other';
-      totals[muscle] = (totals[muscle] || 0) + Number(exercise.sets || 0);
+      const sets = Number(exercise.sets || 0);
+      Object.entries(exerciseExposure(exercise)).forEach(([muscle, contribution]) => {
+        totals[muscle] = (totals[muscle] || 0) + sets * contribution;
+      });
     }));
-    return Object.entries(totals).sort((a, b) => b[1] - a[1]);
+    return Object.entries(totals)
+      .map(([muscle, sets]) => [muscle.replace(/\b\w/g, (letter) => letter.toUpperCase()), Math.round(sets * 10) / 10])
+      .sort((a, b) => b[1] - a[1]);
   }, [programme]);
 
   const exportTrainingData = () => {
@@ -974,7 +973,7 @@ ${JSON.stringify(payload, null, 2)}`;
               {dataNotice && <p className="text-[11px] text-emerald-300">{dataNotice}</p>}
               <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
                 <h3 className="text-xs font-semibold text-slate-200">Planned weekly muscle-group volume</h3>
-                {weeklyMuscleVolume.length ? weeklyMuscleVolume.map(([muscle, sets]) => <div key={muscle} className="flex justify-between text-[11px] text-slate-300"><span>{muscle}</span><span>{sets} sets</span></div>) : <p className="text-[11px] text-slate-400">No planned exercises to analyse.</p>}
+                {weeklyMuscleVolume.length ? weeklyMuscleVolume.map(([muscle, sets]) => <div key={muscle} className="flex justify-between text-[11px] text-slate-300"><span>{muscle}</span><span>{sets} effective sets</span></div>) : <p className="text-[11px] text-slate-400">No planned exercises to analyse.</p>}
               </div>
               {sessionHistory.length === 0 ? (
                 <p className="text-xs text-slate-400">No saved sessions yet. Tap <strong>Save Completed Session</strong> at the bottom of your workout to log the date and track recovery automatically.</p>
