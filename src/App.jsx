@@ -778,9 +778,12 @@ ${JSON.stringify(payload, null, 2)}`;
     try {
       const backup = JSON.parse(await file.text());
       if (![1, 2].includes(backup.version) || !backup.settings || !Array.isArray(backup.sessionHistory)) throw new Error('This is not a recognised Gym Engine backup.');
+      if (backup.settings.goal && !GOALS[backup.settings.goal]) throw new Error('The backup contains an unsupported training goal.');
+      if (backup.settings.focus && !FOCUSES.some((item) => item.id === backup.settings.focus)) throw new Error('The backup contains an unsupported training focus.');
+      if (backup.settings.equipment != null && (!Array.isArray(backup.settings.equipment) || backup.settings.equipment.some((item) => typeof item !== 'string'))) throw new Error('The backup contains invalid equipment settings.');
       if (backup.sessionHistory.length > 1000) throw new Error('The backup contains too many sessions to import safely.');
       const validSessions = backup.sessionHistory.every((session) =>
-        session && typeof session === 'object' && Number.isFinite(new Date(session.date).getTime()) && Array.isArray(session.exercises)
+        session && typeof session === 'object' && Number.isFinite(new Date(session.date).getTime()) && Array.isArray(session.exercises) && session.exercises.every((exercise) => exercise && typeof exercise === 'object')
       );
       if (!validSessions) throw new Error('The backup contains invalid session records. No data has been changed.');
       const s = backup.settings;
@@ -816,7 +819,7 @@ ${JSON.stringify(payload, null, 2)}`;
     if (!sessionHistory.length) return;
     try {
       const previous = JSON.parse(localStorage.getItem('gym_auto_backups') || '[]');
-      const snapshot = { createdAt: new Date().toISOString(), version: 2, settings: { goal, focus, daysPerWeek, sessionCap, equipment, equipmentWeights }, sessionHistory, logs };
+      const snapshot = { createdAt: new Date().toISOString(), version: 2, settings: { goal, focus, daysPerWeek, sessionCap, equipment, equipmentWeights }, sessionHistory, logs, programmeVersions, workspaceState: Object.fromEntries(['gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed', 'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline'].map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value != null)) };
       localStorage.setItem('gym_auto_backups', JSON.stringify([snapshot, ...previous].slice(0, 3)));
     } catch {
       setDataNotice('Automatic local backup could not be updated. Export a manual backup to protect your data.');
@@ -1121,13 +1124,13 @@ ${JSON.stringify(payload, null, 2)}`;
               {dataNotice && <p className="text-[11px] text-emerald-300">{dataNotice}</p>}
               <AnalyticsDashboard history={sessionHistory} library={EXERCISE_LIBRARY} weeklyVolume={weeklyMuscleVolume} targets={trainingAdaptation.targets} performance={trainingAdaptation.performance} daysPerWeek={daysPerWeek} />
               <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold text-slate-200">Exercise library quality</h3><span className={libraryQuality.errors ? 'text-[10px] text-amber-300' : 'text-[10px] text-emerald-300'}>{libraryQuality.errors ? libraryQuality.errors + ' issues' : libraryQuality.total + ' checks passed'}</span></div>
+                <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold text-slate-200">Exercise library quality</h3><span className={libraryQuality.errors ? 'text-[10px] text-amber-300' : 'text-[10px] text-emerald-300'}>{libraryQuality.errors ? libraryQuality.errors + ' errors' : libraryQuality.warnings ? libraryQuality.warnings + ' video warnings' : libraryQuality.total + ' checks passed'}</span></div>
                 <p className="text-[10px] text-slate-500">Automated checks cover duplicate IDs, movement pattern, training region, primary muscle, equipment and metadata consistency.</p>
-                {libraryQuality.issues.slice(0, 8).map((issue, index) => <p key={index} className="text-[10px] text-amber-300">{issue.message}</p>)}
+                {libraryQuality.issues.slice(0, 8).map((issue, index) => <p key={index} className={'text-[10px] ' + (issue.severity === 'error' ? 'text-amber-300' : 'text-slate-500')}>{issue.message}</p>)}
               </div>
               <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
                 <div className="flex items-center justify-between"><h3 className="text-xs font-semibold text-slate-200">Programme versions</h3><span className="text-[10px] text-slate-500">{programmeVersions.length} saved · max 12</span></div>
-                <p className="text-[10px] text-slate-500">Programme snapshots are saved when the generated exercise selection, sets or settings change. Restore is available when the saved configuration matches your current settings.</p>
+                <p className="text-[10px] text-slate-500">Programme snapshots are saved when the generated exercise selection, sets or settings change. Restoring a version also restores its associated training settings.</p>
                 {programmeVersionNotice && <p className="text-[10px] text-emerald-300">{programmeVersionNotice}</p>}
                 {programmeVersions.slice(0, 5).map((version) => <div key={version.id} className="flex items-center justify-between gap-2 border-t border-slate-800 pt-2">
                   <div className="min-w-0"><p className="text-[11px] text-slate-200">{new Date(version.createdAt).toLocaleString('en-GB')}</p><p className="text-[10px] text-slate-500 truncate">{version.summary}</p></div>
