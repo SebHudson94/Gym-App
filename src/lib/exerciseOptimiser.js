@@ -98,7 +98,7 @@ export function analyseTrainingPerformance(history = [], library = []) {
     const monotonicDown = points.slice(1).every((point, index) => point.e1rm <= points[index].e1rm * 1.005);
     const spanDays = (last.date - first.date) / 86400000;
     let status = 'developing';
-    if (change <= -0.05 && monotonicDown) status = 'regressing';
+    if (points.length >= 3 && spanDays >= 7 && change <= -0.05 && monotonicDown) status = 'regressing';
     else if (points.length >= 4 && spanDays >= 21 && Math.abs(change) <= 0.02) status = 'plateau';
     else if (change >= 0.03) status = 'progressing';
     (byMuscle[muscle] ||= []).push({ status, change, exposures: points.length, spanDays });
@@ -108,10 +108,10 @@ export function analyseTrainingPerformance(history = [], library = []) {
     const regressing = trends.filter((trend) => trend.status === 'regressing');
     const plateau = trends.filter((trend) => trend.status === 'plateau');
     const progressing = trends.filter((trend) => trend.status === 'progressing');
-    // Require corroboration from two movements before classifying a muscle as
-    // regressing or plateaued; a single lift can be affected by technique/noise.
-    const status = regressing.length >= 2 ? 'regressing'
-      : plateau.length >= 2 ? 'plateau'
+    // A single movement needs repeated observations to qualify (handled above);
+    // two independent movements can corroborate the signal sooner.
+    const status = regressing.length >= 1 && (regressing.length >= 2 || trends.length === 1) ? 'regressing'
+      : plateau.length >= 1 && (plateau.length >= 2 || trends.length === 1) ? 'plateau'
         : progressing.length ? 'progressing' : 'developing';
     return [muscle, { status, movementsTracked: trends.length, evidenceCount: trends.length }];
   }));
