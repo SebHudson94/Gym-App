@@ -203,7 +203,7 @@ export default function WorkoutWorkspace({
     const name = (ex.name || '').toLowerCase();
     const assisted = /assisted/.test(name);
     const timed = /plank|wall sit|isometric|static hold/.test(name);
-    const bodyweight = Number(ex.suggestedKg) === 0 || /bodyweight|pull.?up|chin.?up|push.?up|dip/.test(name);
+    const bodyweight = (Number(ex.suggestedKg) === 0 || /bodyweight|pull.?up|chin.?up|push.?up|dip/.test(name)) && lastWeight === 0;
     const dumbbells = /dumbbell|db_/i.test(ex.name + ' ' + ex.id);
     const isBarbell = ex.eq?.includes('Barbell') || /barbell/i.test(ex.name);
     const available = dumbbells ? kgList(inventory.dumbbellPerHand) : (isBarbell ? attainableBarLoads(inventory) : []);
