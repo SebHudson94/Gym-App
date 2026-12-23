@@ -76,7 +76,7 @@ export default function AnalyticsDashboard({ history = [], library = [], weeklyV
         const definition = libraryById.get(entry.id) || entry;
         const count = entry.performanceDataVersion >= 2 && Array.isArray(entry.setDetails)
           ? entry.setDetails.filter((set) => !set.warmup).length
-          : Math.max(0, Number(entry.sets) || 0);
+          : (Number(entry.weight) > 0 && Number(entry.reps) > 0 ? 1 : 0);
         Object.entries(exerciseExposure(definition)).forEach(([muscle, factor]) => {
           totals[muscle] = (totals[muscle] || 0) + count * factor;
         });
