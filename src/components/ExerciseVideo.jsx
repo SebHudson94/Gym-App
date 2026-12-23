@@ -33,9 +33,12 @@ export default function ExerciseVideo({ exerciseId, videoSlug, videoCues = [] })
           </button>
         )}
         {videoCues.length > 0 && (
-          <ul className="list-disc pl-4 grid gap-1 text-[11px] leading-relaxed text-slate-400">
-            {videoCues.slice(0, 3).map((cue, index) => <li key={index}>{cue}</li>)}
-          </ul>
+          <div className="space-y-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Technique cues</p>
+            <ul className="list-disc pl-4 grid gap-1 text-[11px] leading-relaxed text-slate-400">
+              {videoCues.slice(0, 3).map((cue, index) => <li key={index}>{cue}</li>)}
+            </ul>
+          </div>
         )}
       </div>
     );

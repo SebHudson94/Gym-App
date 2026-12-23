@@ -165,6 +165,37 @@ const estimateExerciseMinutes = (exercise, sets) => {
   return Math.max(1, Math.ceil(sets * 1.25 + Math.max(0, sets - 1) * restSeconds / 60));
 };
 
+const recommendRestPeriod = (exercise, goal, isActiveRecovery = false) => {
+  if (isActiveRecovery) return '45–60s';
+  const compound = exercise.fatigue !== 'low' && ['squat', 'hinge', 'h_push', 'v_push', 'h_pull', 'v_pull'].includes(exercise.pattern);
+  if (goal === 'strength' && (compound || exercise.fatigue === 'high')) return '180–240s';
+  if (compound && exercise.fatigue === 'high') return '150–180s';
+  if (compound) return goal === 'endurance' ? '60–90s' : '90–150s';
+  return goal === 'endurance' ? '45–60s' : '60–90s';
+};
+const sequenceExercises = (items) => {
+  const remaining = [...items], ordered = [];
+  const tier = (item) => item.pattern === 'core' ? 0 : item.fatigue === 'high' ? 3 : item.fatigue === 'medium' ? 2 : 1;
+  while (remaining.length) {
+    const previous = ordered.at(-1);
+    const ranked = remaining.map((item, index) => {
+      const shared = previous ? (item.eq || []).filter((eq) => (previous.eq || []).includes(eq)).length : 0;
+      return { index, score: tier(item) * 10 + shared * 1.5 - (previous && !shared ? 0.35 : 0) };
+    }).sort((a, b) => b.score - a.score || remaining[a.index].id.localeCompare(remaining[b.index].id));
+    ordered.push(remaining.splice(ranked[0].index, 1)[0]);
+  }
+  return ordered;
+};
+const recentMuscleExposureHours = (history, muscle) => {
+  const target = Object.keys(exerciseExposure({ muscle }))[0];
+  const latest = history.reduce((max, session) => {
+    const date = new Date(session.date).getTime();
+    const hit = (session.exercises || []).some((entry) => (exerciseExposure(entry)[target] || 0) > 0);
+    return hit && Number.isFinite(date) ? Math.max(max, date) : max;
+  }, 0);
+  return latest ? Math.max(0, (Date.now() - latest) / 3600000) : Infinity;
+};
+
 const loadLS = (key, fallback) => {
   try {
     const raw = localStorage.getItem(key);
@@ -292,9 +323,9 @@ export default function App() {
 
     if (hoursSince < 24) {
       return {
-        label: 'Low Recovery (−1 Set)',
-        detail: `Last session (${last.title}) was ${timeAgo}. Volume reduced by 1 set to manage fatigue.`,
-        setMod: -1,
+        label: 'Recent Training Exposure',
+        detail: `Last session (${last.title}) was ${timeAgo}. Recovery adjustments are applied only to the muscle groups trained recently.`,
+        setMod: 0,
         hoursSince,
         badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
       };
@@ -302,7 +333,7 @@ export default function App() {
     if (hoursSince < 48) {
       return {
         label: 'Moderate Recovery',
-        detail: `Last session (${last.title}) was ${timeAgo}. Normal volume; avoid repeating heavy axial lifts.`,
+        detail: `Last session (${last.title}) was ${timeAgo}. The programme checks recent muscle-specific exposure before assigning volume.`,
         setMod: 0,
         hoursSince,
         badgeClass: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
@@ -368,14 +399,16 @@ export default function App() {
       goal,
       focus,
       sessionCap,
-      setsPerExercise: Math.max(2, (hasHistory ? goalCfg.setsPerEx : Math.min(3, goalCfg.setsPerEx)) + recovery.setMod),
+      setsPerExercise: Math.max(2, hasHistory ? goalCfg.setsPerEx : Math.min(3, goalCfg.setsPerEx)),
       history: sessionHistory,
     });
     return selectedDays.map((day) => ({
       ...day,
-      exercises: day.exercises.map((chosen) => {
+      exercises: sequenceExercises(day.exercises).map((chosen) => {
         const isActiveRecovery = day.day === 7 && daysPerWeek === 7;
-        const sets = chosen.sets;
+        const hoursSinceMuscle = recentMuscleExposureHours(sessionHistory, chosen.muscle);
+        const recoverySetAdjustment = hoursSinceMuscle < 24 ? -1 : 0;
+        const sets = Math.max(1, chosen.sets + recoverySetAdjustment);
         const starterRaw = estimateBeginnerWeight(chosen, profile);
         const nextLoad = recommendExerciseLoad(chosen, starterRaw.kg, goalCfg.repRange, sessionHistory, equipmentWeights);
         const starter = {
@@ -385,11 +418,12 @@ export default function App() {
           inventoryLimited: nextLoad.limited,
           belowInventoryMinimum: nextLoad.belowMinimum,
         };
-        const estMins = estimateExerciseMinutes(chosen, sets);
+        const recommendedRest = recommendRestPeriod(chosen, goal, isActiveRecovery);
+        const estMins = estimateExerciseMinutes({ ...chosen, rest: recommendedRest }, sets);
         return {
           ...chosen,
-          repRange: isActiveRecovery ? '12–15' : (!hasHistory && goal === 'strength' ? '8–10' : goalCfg.repRange),
-          rest: isActiveRecovery ? '60s' : goalCfg.rest,
+          repRange: /plank|wall sit|isometric|static hold/i.test(chosen.name) ? '30–45s' : (isActiveRecovery ? '12–15' : (!hasHistory && goal === 'strength' ? '8–10' : goalCfg.repRange)),
+          rest: recommendedRest,
           estMins,
           suggestedLoad: starter.label,
           suggestedKg: starter.kg,
@@ -406,7 +440,7 @@ export default function App() {
         };
       }),
     }));
-  }, [goal, focus, daysPerWeek, sessionCap, equipment, swaps, recovery.setMod, profile, hasHistory, sessionHistory, equipmentWeights]);
+  }, [goal, focus, daysPerWeek, sessionCap, equipment, swaps, profile, hasHistory, sessionHistory, equipmentWeights]);
 
   const baseDay = programme[Math.min(activeDay, programme.length - 1)];
   const overrideKey = `${focus}-${baseDay.day}`;
