@@ -822,12 +822,12 @@ ${JSON.stringify(payload, null, 2)}`;
     if (!sessionHistory.length) return;
     try {
       const previous = JSON.parse(localStorage.getItem('gym_auto_backups') || '[]');
-      const snapshot = { createdAt: new Date().toISOString(), version: 2, settings: { goal, focus, daysPerWeek, sessionCap, equipment, equipmentWeights }, sessionHistory, logs, programmeVersions, workspaceState: Object.fromEntries(['gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed', 'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes', 'gym_favourites', 'gym_supersets', 'gym_workout_templates', 'gym_custom_exercises', 'gym_custom_session_exercises', 'gym_workout_compact', 'gym_theme', 'gym_weight_unit'].map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value != null)) };
+      const snapshot = { createdAt: new Date().toISOString(), version: 2, settings: { goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps }, sessionHistory, logs, programmeVersions, workspaceState: Object.fromEntries(['gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed', 'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes', 'gym_favourites', 'gym_supersets', 'gym_workout_templates', 'gym_custom_exercises', 'gym_custom_session_exercises', 'gym_workout_compact', 'gym_theme', 'gym_weight_unit'].map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value != null)) };
       localStorage.setItem('gym_auto_backups', JSON.stringify([snapshot, ...previous].slice(0, 3)));
     } catch {
       setDataNotice('Automatic local backup could not be updated. Export a manual backup to protect your data.');
     }
-  }, [sessionHistory, goal, focus, daysPerWeek, sessionCap, equipment, equipmentWeights, logs]);
+  }, [sessionHistory, goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps, logs, programmeVersions]);
 
   const toggleEq = (item) => {
     setEquipment((prev) => prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]);
