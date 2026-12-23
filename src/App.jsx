@@ -243,7 +243,7 @@ export default function App() {
   const [logs, setLogs] = useState(() => loadLS('gym_logs', {}));
   const [sessionHistory, setSessionHistory] = useState(() => loadLS('gym_session_history', []));
   const [programmeVersions, setProgrammeVersions] = useState(() => loadLS('gym_programme_versions', []));
-  const [restoredProgramme, setRestoredProgramme] = useState(null);
+  const [restoredProgramme, setRestoredProgramme] = useState(() => loadLS('gym_restored_programme', null));
   const [programmeVersionNotice, setProgrammeVersionNotice] = useState('');
   const [lastBackupAt, setLastBackupAt] = useState(() => loadLS('gym_last_backup_at', null));
   const [backupReminderDismissed, setBackupReminderDismissed] = useState(false);
@@ -299,6 +299,7 @@ export default function App() {
     localStorage.setItem('gym_logs', JSON.stringify(logs));
     localStorage.setItem('gym_session_history', JSON.stringify(sessionHistory));
     localStorage.setItem('gym_programme_versions', JSON.stringify(programmeVersions));
+    localStorage.setItem('gym_restored_programme', JSON.stringify(restoredProgramme));
     localStorage.setItem('gym_last_backup_at', JSON.stringify(lastBackupAt));
     localStorage.setItem('gym_ui_settings', JSON.stringify(settingsOpen));
     localStorage.setItem('gym_ui_controls', JSON.stringify(controlsOpen));
@@ -306,7 +307,7 @@ export default function App() {
     localStorage.setItem('gym_ui_session', JSON.stringify(sessionOpen));
     localStorage.setItem('gym_ui_audit', JSON.stringify(auditOpen));
     localStorage.setItem('gym_ai_overrides', JSON.stringify(aiOverrides));
-  }, [goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps, logs, sessionHistory, settingsOpen, controlsOpen, historyOpen, sessionOpen, auditOpen, aiOverrides, programmeVersions, lastBackupAt]);
+  }, [goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps, logs, sessionHistory, settingsOpen, controlsOpen, historyOpen, sessionOpen, auditOpen, aiOverrides, programmeVersions, lastBackupAt, restoredProgramme]);
 
   // Only completed sessions establish training experience; unfinished inputs do not.
   const hasHistory = sessionHistory.length > 0;
@@ -731,6 +732,7 @@ ${JSON.stringify(payload, null, 2)}`;
     sessionHistory,
     logs,
     programmeVersions,
+    restoredProgramme,
     workspaceState: Object.fromEntries([
       'gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed',
       'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes',
@@ -801,6 +803,7 @@ ${JSON.stringify(payload, null, 2)}`;
       setSessionHistory(backup.sessionHistory.slice(0, 100));
       setLogs(backup.logs && typeof backup.logs === 'object' ? backup.logs : {});
       if (Array.isArray(backup.programmeVersions)) setProgrammeVersions(backup.programmeVersions.filter((version) => version && Array.isArray(version.programme) && version.settings && Number.isFinite(new Date(version.createdAt).getTime())).slice(0, 12));
+      if (backup.restoredProgramme && Array.isArray(backup.restoredProgramme.programme) && backup.restoredProgramme.settingsSignature) setRestoredProgramme(backup.restoredProgramme);
       const workspaceKeys = new Set(['gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed', 'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes', 'gym_favourites', 'gym_supersets', 'gym_workout_templates', 'gym_custom_exercises', 'gym_custom_session_exercises', 'gym_workout_compact', 'gym_theme', 'gym_weight_unit']);
       Object.entries(backup.workspaceState || {}).forEach(([key, value]) => {
         if (workspaceKeys.has(key) && typeof value === 'string') localStorage.setItem(key, value);
@@ -822,7 +825,7 @@ ${JSON.stringify(payload, null, 2)}`;
     if (!sessionHistory.length) return;
     try {
       const previous = JSON.parse(localStorage.getItem('gym_auto_backups') || '[]');
-      const snapshot = { createdAt: new Date().toISOString(), version: 2, settings: { goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps }, sessionHistory, logs, programmeVersions, workspaceState: Object.fromEntries(['gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed', 'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes', 'gym_favourites', 'gym_supersets', 'gym_workout_templates', 'gym_custom_exercises', 'gym_custom_session_exercises', 'gym_workout_compact', 'gym_theme', 'gym_weight_unit'].map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value != null)) };
+      const snapshot = { createdAt: new Date().toISOString(), version: 2, settings: { goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps }, sessionHistory, logs, programmeVersions, restoredProgramme, workspaceState: Object.fromEntries(['gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed', 'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes', 'gym_favourites', 'gym_supersets', 'gym_workout_templates', 'gym_custom_exercises', 'gym_custom_session_exercises', 'gym_workout_compact', 'gym_theme', 'gym_weight_unit'].map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value != null)) };
       localStorage.setItem('gym_auto_backups', JSON.stringify([snapshot, ...previous].slice(0, 3)));
     } catch {
       setDataNotice('Automatic local backup could not be updated. Export a manual backup to protect your data.');
