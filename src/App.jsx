@@ -190,7 +190,7 @@ const recentMuscleExposureHours = (history, muscle) => {
   const target = String(muscle || '').toLowerCase();
   const latest = history.reduce((max, session) => {
     const date = new Date(session.date).getTime();
-    const hit = (session.exercises || []).some((entry) => String(entry.muscle || '').toLowerCase() === target);
+    const hit = (session.exercises || []).some((entry) => (exerciseExposure(entry)[target] || 0) > 0);
     return hit && Number.isFinite(date) ? Math.max(max, date) : max;
   }, 0);
   return latest ? Math.max(0, (Date.now() - latest) / 3600000) : Infinity;
@@ -323,9 +323,9 @@ export default function App() {
 
     if (hoursSince < 24) {
       return {
-        label: 'Low Recovery (−1 Set)',
-        detail: `Last session (${last.title}) was ${timeAgo}. Volume reduced by 1 set to manage fatigue.`,
-        setMod: -1,
+        label: 'Recent Training Exposure',
+        detail: `Last session (${last.title}) was ${timeAgo}. Recovery adjustments are applied only to the muscle groups trained recently.`,
+        setMod: 0,
         hoursSince,
         badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
       };
@@ -333,7 +333,7 @@ export default function App() {
     if (hoursSince < 48) {
       return {
         label: 'Moderate Recovery',
-        detail: `Last session (${last.title}) was ${timeAgo}. Normal volume; avoid repeating heavy axial lifts.`,
+        detail: `Last session (${last.title}) was ${timeAgo}. The programme checks recent muscle-specific exposure before assigning volume.`,
         setMod: 0,
         hoursSince,
         badgeClass: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
@@ -418,11 +418,12 @@ export default function App() {
           inventoryLimited: nextLoad.limited,
           belowInventoryMinimum: nextLoad.belowMinimum,
         };
-        const estMins = estimateExerciseMinutes(chosen, sets);
+        const recommendedRest = recommendRestPeriod(chosen, goal, isActiveRecovery);
+        const estMins = estimateExerciseMinutes({ ...chosen, rest: recommendedRest }, sets);
         return {
           ...chosen,
-          repRange: isActiveRecovery ? '12–15' : (!hasHistory && goal === 'strength' ? '8–10' : goalCfg.repRange),
-          rest: recommendRestPeriod(chosen, goal, isActiveRecovery),
+          repRange: /plank|wall sit|isometric|static hold/i.test(chosen.name) ? '30–45s' : (isActiveRecovery ? '12–15' : (!hasHistory && goal === 'strength' ? '8–10' : goalCfg.repRange)),
+          rest: recommendedRest,
           estMins,
           suggestedLoad: starter.label,
           suggestedKg: starter.kg,
