@@ -26,7 +26,7 @@ export function validateExerciseLibrary(library = []) {
     if (exercise.videoCues != null && !Array.isArray(exercise.videoCues)) add('invalid-cues', 'technique cues must be an array.');
     else if (!exercise.videoCues?.length) warn('missing-cues', 'has no recorded technique cues.');
   });
-  return issues;
+  return issues.sort((a, b) => (a.severity === 'error' ? 0 : 1) - (b.severity === 'error' ? 0 : 1));
 }
 
 export function getExerciseLibrarySummary(library = []) {
