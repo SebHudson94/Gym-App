@@ -733,8 +733,8 @@ ${JSON.stringify(payload, null, 2)}`;
     programmeVersions,
     workspaceState: Object.fromEntries([
       'gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed',
-      'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_exercise_notes',
-      'gym_favourites', 'gym_supersets', 'gym_workout_templates',
+      'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes',
+      'gym_favourites', 'gym_supersets', 'gym_workout_templates', 'gym_workout_compact', 'gym_theme', 'gym_weight_unit',
       'gym_custom_exercises', 'gym_custom_session_exercises',
     ].map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value != null)),
   });
@@ -765,7 +765,7 @@ ${JSON.stringify(payload, null, 2)}`;
         index + 1, set.weight ?? '', set.reps ?? '', Boolean(set.warmup),
       ]));
     }));
-    const csv = rows.map((row) => row.map((value) => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const csv = rows.map((row) => row.map((value) => { const text = String(value ?? ''); return '"' + (/^[=+\-@]/.test(text) ? "'" : '') + text.replace(/"/g, '""') + '"'; }).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
@@ -800,9 +800,10 @@ ${JSON.stringify(payload, null, 2)}`;
       if (s.swaps) setSwaps(s.swaps);
       setSessionHistory(backup.sessionHistory.slice(0, 100));
       setLogs(backup.logs && typeof backup.logs === 'object' ? backup.logs : {});
-      if (Array.isArray(backup.programmeVersions)) setProgrammeVersions(backup.programmeVersions.slice(0, 12));
+      if (Array.isArray(backup.programmeVersions)) setProgrammeVersions(backup.programmeVersions.filter((version) => version && Array.isArray(version.programme) && version.settings && Number.isFinite(new Date(version.createdAt).getTime())).slice(0, 12));
+      const workspaceKeys = new Set(['gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed', 'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes', 'gym_favourites', 'gym_supersets', 'gym_workout_templates', 'gym_custom_exercises', 'gym_custom_session_exercises', 'gym_workout_compact', 'gym_theme', 'gym_weight_unit']);
       Object.entries(backup.workspaceState || {}).forEach(([key, value]) => {
-        if (key.startsWith('gym_') && typeof value === 'string') localStorage.setItem(key, value);
+        if (workspaceKeys.has(key) && typeof value === 'string') localStorage.setItem(key, value);
       });
       if (backup.workspaceState) setWorkspaceRestoreToken((value) => value + 1);
       setRestoredProgramme(null);
@@ -821,7 +822,7 @@ ${JSON.stringify(payload, null, 2)}`;
     if (!sessionHistory.length) return;
     try {
       const previous = JSON.parse(localStorage.getItem('gym_auto_backups') || '[]');
-      const snapshot = { createdAt: new Date().toISOString(), version: 2, settings: { goal, focus, daysPerWeek, sessionCap, equipment, equipmentWeights }, sessionHistory, logs, programmeVersions, workspaceState: Object.fromEntries(['gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed', 'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline'].map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value != null)) };
+      const snapshot = { createdAt: new Date().toISOString(), version: 2, settings: { goal, focus, daysPerWeek, sessionCap, equipment, equipmentWeights }, sessionHistory, logs, programmeVersions, workspaceState: Object.fromEntries(['gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed', 'gym_workout_started_at', 'gym_workout_elapsed_base', 'gym_rest_deadline', 'gym_rest_duration', 'gym_exercise_notes', 'gym_favourites', 'gym_supersets', 'gym_workout_templates', 'gym_custom_exercises', 'gym_custom_session_exercises', 'gym_workout_compact', 'gym_theme', 'gym_weight_unit'].map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value != null)) };
       localStorage.setItem('gym_auto_backups', JSON.stringify([snapshot, ...previous].slice(0, 3)));
     } catch {
       setDataNotice('Automatic local backup could not be updated. Export a manual backup to protect your data.');
