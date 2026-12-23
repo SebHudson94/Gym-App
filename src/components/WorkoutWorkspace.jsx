@@ -55,7 +55,7 @@ export default function WorkoutWorkspace({
   const [favouritesOnly, setFavouritesOnly] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [librarySearch, setLibrarySearch] = useState('');
-  const [restDuration, setRestDuration] = useState(() => readStore('gym_rest_duration', 90));
+  const [restDuration, setRestDuration] = useState(() => readStore('gym_rest_duration', 0));
   const [remaining, setRemaining] = useState(0);
   const [restRunning, setRestRunning] = useState(false);
   const [elapsed, setElapsed] = useState(() => readStore('gym_workout_elapsed', 0));
@@ -190,23 +190,52 @@ export default function WorkoutWorkspace({
     const rows = p.setDetails?.filter((s) => !s.warmup) || [];
     return rows.length ? `Last: ${rows.map((s) => `${s.weight} × ${s.reps}`).join(' · ')}` : `Last: ${p.weight ?? '—'} kg × ${p.reps ?? '—'}`;
   };
-  const suggestionFor = (ex) => {
-    const p = previousFor(ex);
-    if (!p) return ex.suggestedLoad || 'Starter load';
-    const rows = p.setDetails?.filter((s) => !s.warmup) || [];
-    const repTargets = String(ex.repRange || '8-12').match(/\d+/g)?.map(Number) || [8,12];
-    const upperTarget = repTargets.at(-1);
-    const allHit = rows.length > 0 && rows.every((s) => Number(s.reps) >= upperTarget);
-    const lastWeight = Number(rows.at(-1)?.weight ?? p.weight ?? ex.suggestedKg ?? 0);
-    const step = Number(ex.stepKg) > 0 ? Number(ex.stepKg) : 2.5;
-    const raw = allHit ? lastWeight + step : lastWeight;
+  const progressionFor = (ex) => {
+    const previous = previousFor(ex);
+    if (!previous) return { label: ex.suggestedLoad || 'Starter load', detail: 'Use a conservative starting load and establish repeatable technique.' };
+    const rows = previous.setDetails?.filter((set) => !set.warmup) || [{ weight: previous.weight, reps: previous.reps }];
+    const range = String(ex.repRange || '8–12').match(/\d+/g)?.map(Number) || [8, 12];
+    const lowerTarget = range[0], upperTarget = range.at(-1);
+    const prescribedSets = Math.max(1, Number(ex.sets) || 1);
+    const allHit = rows.length >= prescribedSets && rows.every((set) => Number(set.reps) >= upperTarget);
+    const recentReps = rows.map((set) => Number(set.reps) || 0);
+    const lastWeight = Number(rows.at(-1)?.weight ?? previous.weight ?? ex.suggestedKg ?? 0);
+    const name = (ex.name || '').toLowerCase();
+    const assisted = /assisted/.test(name);
+    const timed = /plank|wall sit|isometric|static hold/.test(name);
+    const bodyweight = Number(ex.suggestedKg) === 0 || /bodyweight|pull.?up|chin.?up|push.?up|dip/.test(name);
     const dumbbells = /dumbbell|db_/i.test(ex.name + ' ' + ex.id);
     const isBarbell = ex.eq?.includes('Barbell') || /barbell/i.test(ex.name);
     const available = dumbbells ? kgList(inventory.dumbbellPerHand) : (isBarbell ? attainableBarLoads(inventory) : []);
-    const constrained = available.length ? (available.filter((w) => w <= raw).at(-1) || available[0]) : raw;
-    const displayed = unit === 'lb' ? (constrained * 2.20462262).toFixed(1) : constrained;
-    return displayed + ' ' + unit + (dumbbells ? ' / hand' : '') + (allHit ? ' · progression' : ' · repeat target');
+    const step = Number(ex.stepKg) > 0 ? Number(ex.stepKg) : (dumbbells ? 1 : 2.5);
+    let label = lastWeight ? lastWeight + ' kg · build reps' : 'Build reps';
+    let detail = 'Repeat ' + lowerTarget + '–' + upperTarget + ' reps with consistent technique.';
+    if (timed) {
+      detail = allHit ? 'Increase each hold by 5–10 seconds while maintaining position.' : 'Build hold duration gradually without losing position.';
+      label = allHit ? 'Increase hold duration' : 'Repeat hold duration';
+    } else if (assisted) {
+      detail = allHit ? 'Reduce assistance by the smallest available increment.' : 'Maintain assistance and build towards the top of the rep range.';
+      label = allHit ? 'Reduce assistance' : 'Repeat assistance';
+    } else if (bodyweight && !dumbbells && !isBarbell) {
+      const nextRep = Math.min(upperTarget, Math.max(lowerTarget, Math.max(...recentReps, lowerTarget - 1) + 1));
+      detail = allHit ? 'All prescribed sets reached the top of the range. Progress to a harder variation or add external load if available.' : 'Aim for ' + nextRep + ' reps per set, building towards ' + upperTarget + '.';
+      label = allHit ? 'Progress variation' : 'Target ' + nextRep + ' reps';
+    } else if (allHit) {
+      const raw = lastWeight + step;
+      const nextAvailable = available.length ? available.find((weight) => weight >= raw) : raw;
+      if (nextAvailable != null && (!available.length || nextAvailable > lastWeight)) {
+        label = (unit === 'lb' ? (nextAvailable * 2.20462262).toFixed(1) : nextAvailable) + ' ' + unit + (dumbbells ? ' / hand' : '');
+        detail = 'All ' + prescribedSets + ' working sets reached ' + upperTarget + ' reps. Increase to ' + nextAvailable + ' kg and rebuild reps from the lower end.';
+      } else {
+        label = lastWeight + ' kg · inventory-limited';
+        detail = 'All sets reached the rep ceiling, but the next load is not in your equipment inventory. Keep the load and build controlled reps or use a harder variation.';
+      }
+    } else {
+      detail = 'Keep ' + lastWeight + ' kg and add reps to sets below ' + upperTarget + '.';
+    }
+    return { label, detail, allHit, lowerTarget, upperTarget };
   };
+  const suggestionFor = (ex) => progressionFor(ex).label;
 
   const saveSession = () => {
     if (!exercises.length || completedSets === 0) return;
@@ -315,7 +344,7 @@ export default function WorkoutWorkspace({
         <button onClick={()=>setShowPlate(!showPlate)} className="px-3 py-2.5 rounded-xl border border-slate-700 text-xs"><Scale className="inline w-3.5 h-3.5 mr-1"/>Plate calculator</button>
         <label className={`flex items-center gap-2 text-xs ${muted}`}><Bell className="w-3.5 h-3.5"/><input type="checkbox" checked={notificationEnabled} onChange={async(e)=>{if(e.target.checked&&'Notification'in window){const p=await Notification.requestPermission();setNotificationEnabled(p==='granted');}else setNotificationEnabled(false);}}/>Rest notifications</label>
         <label className={`flex items-center gap-2 text-xs ${muted}`}>Units <select value={unit} onChange={(e)=>setUnit(e.target.value)} className="rounded-lg bg-slate-950 border border-slate-700 p-1.5"><option value="kg">kg</option><option value="lb">lb</option></select></label>
-        <label className={`flex items-center gap-2 text-xs ${muted}`}>Auto-rest <select value={restDuration} onChange={(e)=>setRestDuration(Number(e.target.value))} className="rounded-lg bg-slate-950 border border-slate-700 p-1.5"><option value={30}>30s</option><option value={45}>45s</option><option value={60}>60s</option><option value={90}>90s</option><option value={120}>120s</option><option value={150}>150s</option><option value={180}>180s</option><option value={240}>240s</option></select></label>
+        <label className={`flex items-center gap-2 text-xs ${muted}`}>Auto-rest <select value={restDuration} onChange={(e)=>setRestDuration(Number(e.target.value))} className="rounded-lg bg-slate-950 border border-slate-700 p-1.5"><option value={0}>Exercise default</option><option value={30}>30s</option><option value={45}>45s</option><option value={60}>60s</option><option value={90}>90s</option><option value={120}>120s</option><option value={150}>150s</option><option value={180}>180s</option><option value={240}>240s</option></select></label>
       </div>
       {restRunning && <div className="mt-3 rounded-xl bg-blue-950/50 border border-blue-500/30 p-3 flex items-center justify-between"><div><div className="text-xs text-blue-200">Rest timer</div><div className="text-2xl font-bold tabular-nums">{duration(remaining)}</div></div><div className="flex gap-2"><button onClick={()=>setRemaining((v)=>v+15)} className="px-3 py-2 rounded-lg bg-blue-900 text-xs">+15s</button><button onClick={()=>{setRestRunning(false);setRemaining(0);}} className="px-3 py-2 rounded-lg bg-blue-600 text-xs">Skip</button></div></div>}
       {wakeError && <p className={`text-xs mt-2 ${muted}`}>{wakeError}</p>}
@@ -354,11 +383,11 @@ export default function WorkoutWorkspace({
       return <section key={key} className={`rounded-2xl border p-3 space-y-3 ${panel}`}>
         <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><button onClick={()=>setExpanded((p)=>({...p,[key]:!isOpen}))} className="text-left font-semibold text-sm">{ex.name}</button><p className={`text-[11px] mt-1 ${muted}`}>{ex.muscle} · {ex.pattern} · {ex.eq?.join(', ')||'Custom'}</p></div><div className="flex gap-1"><button title="Favourite" onClick={()=>toggleFavourite(ex.id)} className={`p-2 rounded-lg ${favourites.includes(ex.id)?'text-pink-400':'text-slate-500'}`}><Heart className="w-4 h-4" fill={favourites.includes(ex.id)?'currentColor':'none'}/></button><button onClick={()=>move(index,-1)} className="p-2 text-slate-400"><ArrowUp className="w-4 h-4"/></button><button onClick={()=>move(index,1)} className="p-2 text-slate-400"><ArrowDown className="w-4 h-4"/></button><button onClick={()=>setExpanded((p)=>({...p,[key]:!isOpen}))} className="p-2 text-slate-400">{isOpen?<ChevronUp className="w-4 h-4"/>:<ChevronDown className="w-4 h-4"/>}</button></div></div>
         <div className="flex flex-wrap gap-2 text-[11px]"><span className="rounded-full bg-blue-500/15 text-blue-300 px-2 py-1">Suggested: {suggestionFor(ex)}</span><span className="rounded-full bg-slate-800 px-2 py-1">{ex.sets} × {ex.repRange}</span><span className="rounded-full bg-slate-800 px-2 py-1">Rest {ex.rest}</span></div>
-        <p className={`text-[11px] ${muted}`}>{previousLabel(ex)}</p>
+        <p className={`text-[11px] ${muted}`}>{previousLabel(ex)}</p><p className={`text-[11px] ${muted}`}>{progressionFor(ex).detail}</p>
         {isOpen&&<>
           <ExerciseVideo exerciseId={ex.id} videoSlug={ex.videoSlug} videoCues={ex.videoCues || []} />
           {alternatives.length>0&&<label className="block text-xs">Exercise substitution<select value={ex.id} onChange={(e)=>onSwap(ex.slotKey,e.target.value)} className="mt-1 w-full rounded-lg bg-slate-950 border border-slate-700 p-2 text-xs">{[ex,...alternatives].map((a)=><option key={a.id} value={a.id}>{a.name} · {a.muscle}</option>)}</select><span className={`block mt-1 ${muted}`}>Alternatives retain the movement pattern and respect selected equipment.</span></label>}
-          <div className="space-y-2">{sets.map((s,i)=><div key={i} className={`grid grid-cols-[auto_1fr_1fr_auto] gap-2 items-center rounded-xl p-2 ${s.done?'bg-emerald-950/40 border border-emerald-700/40':'bg-slate-950/70'}`}><span className="text-xs font-semibold text-slate-400 w-6">{s.warmup?'W':i+1}</span><label className="text-[10px] text-slate-400">{unit}<input type="number" inputMode="decimal" min="0" step="0.5" value={s.weight===''?'':(unit==='lb'?(Number(s.weight)*2.20462262).toFixed(1):s.weight)} onChange={(e)=>updateSet(ex,i,{weight:e.target.value===''?'':(unit==='lb'?Number(e.target.value)/2.20462262:Number(e.target.value))})} className="block w-full min-w-0 mt-1 rounded-md bg-slate-900 border border-slate-700 px-2 py-2 text-sm text-white"/></label><label className="text-[10px] text-slate-400">Reps<input type="number" inputMode="numeric" min="0" step="1" value={s.reps} onChange={(e)=>updateSet(ex,i,{reps:e.target.value})} className="block w-full min-w-0 mt-1 rounded-md bg-slate-900 border border-slate-700 px-2 py-2 text-sm text-white"/></label><button onClick={()=>toggleDone(ex,i)} className={`w-10 h-10 rounded-lg flex items-center justify-center ${s.done?'bg-emerald-600 text-white':'bg-slate-800 text-slate-300'}`} aria-label={s.done?'Undo completed set':'Complete set'}>{s.done?<Check className="w-5 h-5"/>:<Plus className="w-5 h-5"/>}</button></div>)}</div>
+          <div className="space-y-2">{sets.map((s,i)=><div key={i} className={`grid grid-cols-[auto_1fr_1fr_auto] gap-2 items-center rounded-xl p-2 ${s.done?'bg-emerald-950/40 border border-emerald-700/40':'bg-slate-950/70'}`}><span className="text-xs font-semibold text-slate-400 w-6">{s.warmup?'W':i+1}</span><label className="text-[10px] text-slate-400">{unit}<input type="number" inputMode="decimal" min="0" step="0.5" value={s.weight===''?'':(unit==='lb'?(Number(s.weight)*2.20462262).toFixed(1):s.weight)} onChange={(e)=>updateSet(ex,i,{weight:e.target.value===''?'':(unit==='lb'?Number(e.target.value)/2.20462262:Number(e.target.value))})} className="block w-full min-w-0 mt-1 rounded-md bg-slate-900 border border-slate-700 px-2 py-2 text-sm text-white"/></label><label className="text-[10px] text-slate-400">{/plank|wall sit|isometric|static hold/i.test(ex.name) ? "Seconds" : "Reps"}<input type="number" inputMode="numeric" min="0" step="1" value={s.reps} onChange={(e)=>updateSet(ex,i,{reps:e.target.value})} className="block w-full min-w-0 mt-1 rounded-md bg-slate-900 border border-slate-700 px-2 py-2 text-sm text-white"/></label><button onClick={()=>toggleDone(ex,i)} className={`w-10 h-10 rounded-lg flex items-center justify-center ${s.done?'bg-emerald-600 text-white':'bg-slate-800 text-slate-300'}`} aria-label={s.done?'Undo completed set':'Complete set'}>{s.done?<Check className="w-5 h-5"/>:<Plus className="w-5 h-5"/>}</button></div>)}</div>
           <div className="flex flex-wrap gap-2"><button onClick={()=>addSet(ex,false)} className="text-xs px-3 py-2 rounded-lg border border-slate-700"><Plus className="inline w-3 h-3 mr-1"/>Add set</button><button onClick={()=>addSet(ex,true)} className="text-xs px-3 py-2 rounded-lg border border-slate-700">Add warm-up</button><button onClick={()=>removeSet(ex,sets.length-1)} disabled={sets.length<=1} className="text-xs px-3 py-2 rounded-lg border border-slate-700 disabled:opacity-40"><Minus className="inline w-3 h-3 mr-1"/>Remove last</button><button onClick={()=>setSupersets((p)=>({...p,[key]:!p[key]}))} className={`text-xs px-3 py-2 rounded-lg border ${supersets[key]?'border-indigo-500 text-indigo-300':'border-slate-700'}`}><Layers className="inline w-3 h-3 mr-1"/>Superset</button></div>
           {supersets[key]&&<p className="text-[11px] text-indigo-300">Marked for a superset. Pair with the adjacent marked exercise.</p>}
           <label className="block text-xs">Exercise notes<textarea value={notes[key]||''} onChange={(e)=>setNotes((p)=>({...p,[key]:e.target.value}))} rows={2} placeholder="Technique cues, setup or observations..." className="mt-1 w-full rounded-lg bg-slate-950 border border-slate-700 p-2 text-xs"/></label>
