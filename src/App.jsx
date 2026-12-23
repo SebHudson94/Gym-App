@@ -1,6 +1,9 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import ExerciseVideo from './components/ExerciseVideo.jsx';
 import WorkoutWorkspace from './components/WorkoutWorkspace.jsx';
+import AnalyticsDashboard from './components/AnalyticsDashboard.jsx';
+import { getExerciseLibrarySummary } from './lib/exerciseLibraryQuality.js';
+import { createProgrammeVersion } from './lib/programmeVersions.js';
 import { additionalExercises, videoMetadataById } from './data/videoExerciseCatalog.js';
 import { optimiseWeeklyExerciseSelection, exerciseExposure, getTrainingAdaptation } from './lib/exerciseOptimiser.js';
 
@@ -239,6 +242,11 @@ export default function App() {
   const [swaps, setSwaps] = useState(() => loadLS('gym_swaps', {}));
   const [logs, setLogs] = useState(() => loadLS('gym_logs', {}));
   const [sessionHistory, setSessionHistory] = useState(() => loadLS('gym_session_history', []));
+  const [programmeVersions, setProgrammeVersions] = useState(() => loadLS('gym_programme_versions', []));
+  const [restoredProgramme, setRestoredProgramme] = useState(null);
+  const [programmeVersionNotice, setProgrammeVersionNotice] = useState('');
+  const [lastBackupAt, setLastBackupAt] = useState(() => loadLS('gym_last_backup_at', null));
+  const [backupReminderDismissed, setBackupReminderDismissed] = useState(false);
 
   // Minimisable section states
   const [settingsOpen, setSettingsOpen] = useState(() => loadLS('gym_ui_settings', false));
@@ -289,13 +297,15 @@ export default function App() {
     localStorage.setItem('gym_swaps', JSON.stringify(swaps));
     localStorage.setItem('gym_logs', JSON.stringify(logs));
     localStorage.setItem('gym_session_history', JSON.stringify(sessionHistory));
+    localStorage.setItem('gym_programme_versions', JSON.stringify(programmeVersions));
+    localStorage.setItem('gym_last_backup_at', JSON.stringify(lastBackupAt));
     localStorage.setItem('gym_ui_settings', JSON.stringify(settingsOpen));
     localStorage.setItem('gym_ui_controls', JSON.stringify(controlsOpen));
     localStorage.setItem('gym_ui_history', JSON.stringify(historyOpen));
     localStorage.setItem('gym_ui_session', JSON.stringify(sessionOpen));
     localStorage.setItem('gym_ui_audit', JSON.stringify(auditOpen));
     localStorage.setItem('gym_ai_overrides', JSON.stringify(aiOverrides));
-  }, [goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps, logs, sessionHistory, settingsOpen, controlsOpen, historyOpen, sessionOpen, auditOpen, aiOverrides]);
+  }, [goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps, logs, sessionHistory, settingsOpen, controlsOpen, historyOpen, sessionOpen, auditOpen, aiOverrides, programmeVersions, lastBackupAt]);
 
   // Only completed sessions establish training experience; unfinished inputs do not.
   const hasHistory = sessionHistory.length > 0;
@@ -368,7 +378,7 @@ export default function App() {
     return pool[offset % pool.length];
   };
 
-  const programme = useMemo(() => {
+  const generatedProgramme = useMemo(() => {
     const goalCfg = GOALS[goal];
     const patternMap = {
       full_body: { patterns: ['squat', 'h_push', 'h_pull', 'hinge', 'v_pull', 'core'], regions: ['upper', 'lower', 'core'] },
@@ -441,6 +451,37 @@ export default function App() {
       }),
     }));
   }, [goal, focus, daysPerWeek, sessionCap, equipment, swaps, profile, hasHistory, sessionHistory, equipmentWeights]);
+
+  const programmeSettings = {
+    goal, focus, daysPerWeek, sessionCap, equipment: [...equipment].sort(),
+    equipmentWeights, swaps,
+  };
+  const programmeSettingsSignature = JSON.stringify(programmeSettings);
+  const programme = restoredProgramme?.settingsSignature === programmeSettingsSignature
+    ? restoredProgramme.programme
+    : generatedProgramme;
+
+  useEffect(() => {
+    setProgrammeVersions((previous) => createProgrammeVersion({
+      programme: generatedProgramme,
+      settings: programmeSettings,
+      existing: previous,
+    }));
+  }, [generatedProgramme, programmeSettingsSignature]);
+
+  const restoreProgrammeVersion = (version) => {
+    const settings = version.settings || {};
+    if (settings.goal) setGoal(settings.goal);
+    if (settings.focus) setFocus(settings.focus);
+    if (settings.daysPerWeek) setDaysPerWeek(settings.daysPerWeek);
+    if (settings.sessionCap) setSessionCap(settings.sessionCap);
+    if (Array.isArray(settings.equipment)) setEquipment(settings.equipment);
+    if (settings.equipmentWeights) setEquipmentWeights(settings.equipmentWeights);
+    if (settings.swaps) setSwaps(settings.swaps);
+    setRestoredProgramme({ settingsSignature: JSON.stringify(settings), programme: version.programme });
+    setActiveDay(0);
+    setProgrammeVersionNotice('Restored saved programme version from ' + new Date(version.createdAt).toLocaleString('en-GB') + '.');
+  };
 
   const baseDay = programme[Math.min(activeDay, programme.length - 1)];
   const overrideKey = `${focus}-${baseDay.day}`;
@@ -680,16 +721,54 @@ ${JSON.stringify(payload, null, 2)}`;
       .sort((a, b) => b[1] - a[1]);
   }, [programme]);
 
+  const makeBackupPayload = () => ({
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    settings: { goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps },
+    sessionHistory,
+    logs,
+    programmeVersions,
+    workspaceState: Object.fromEntries([
+      'gym_workout_sets', 'gym_workout_active', 'gym_workout_elapsed',
+      'gym_workout_started_at', 'gym_rest_deadline', 'gym_exercise_notes',
+      'gym_favourites', 'gym_supersets', 'gym_workout_templates',
+      'gym_custom_exercises', 'gym_custom_session_exercises',
+    ].map((key) => [key, localStorage.getItem(key)]).filter(([, value]) => value != null)),
+  });
+
   const exportTrainingData = () => {
-    const backup = { version: 1, exportedAt: new Date().toISOString(), settings: { goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps }, sessionHistory, logs };
+    const backup = makeBackupPayload();
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `gym-engine-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = 'gym-engine-backup-' + new Date().toISOString().slice(0, 10) + '.json';
     link.click();
     URL.revokeObjectURL(url);
-    setDataNotice('Training data exported.');
+    const exported = new Date().toISOString();
+    setLastBackupAt(exported);
+    setBackupReminderDismissed(false);
+    setDataNotice('Full backup exported, including saved programme versions and active workout state.');
+  };
+
+  const exportTrainingCsv = () => {
+    const rows = [['session_date', 'session_name', 'goal', 'exercise_id', 'exercise_name', 'muscle', 'set_number', 'weight_kg', 'reps', 'warmup']];
+    sessionHistory.slice().reverse().forEach((session) => (session.exercises || []).forEach((exercise) => {
+      const sets = exercise.performanceDataVersion >= 2 && Array.isArray(exercise.setDetails)
+        ? exercise.setDetails
+        : [{ weight: exercise.weight, reps: exercise.reps, warmup: false }];
+      sets.forEach((set, index) => rows.push([
+        session.date, session.title, session.goal, exercise.id, exercise.name, exercise.muscle,
+        index + 1, set.weight ?? '', set.reps ?? '', Boolean(set.warmup),
+      ]));
+    }));
+    const csv = rows.map((row) => row.map((value) => '"' + String(value ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'gym-training-history-' + new Date().toISOString().slice(0, 10) + '.csv';
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const importTrainingData = async (event) => {
@@ -697,7 +776,12 @@ ${JSON.stringify(payload, null, 2)}`;
     if (!file) return;
     try {
       const backup = JSON.parse(await file.text());
-      if (backup.version !== 1 || !backup.settings || !Array.isArray(backup.sessionHistory)) throw new Error('This is not a recognised Gym Engine backup.');
+      if (![1, 2].includes(backup.version) || !backup.settings || !Array.isArray(backup.sessionHistory)) throw new Error('This is not a recognised Gym Engine backup.');
+      if (backup.sessionHistory.length > 1000) throw new Error('The backup contains too many sessions to import safely.');
+      const validSessions = backup.sessionHistory.every((session) =>
+        session && typeof session === 'object' && Number.isFinite(new Date(session.date).getTime()) && Array.isArray(session.exercises)
+      );
+      if (!validSessions) throw new Error('The backup contains invalid session records. No data has been changed.');
       const s = backup.settings;
       if (s.goal) setGoal(s.goal);
       if (s.focus) setFocus(s.focus);
@@ -710,14 +794,32 @@ ${JSON.stringify(payload, null, 2)}`;
       if (s.swaps) setSwaps(s.swaps);
       setSessionHistory(backup.sessionHistory.slice(0, 100));
       setLogs(backup.logs && typeof backup.logs === 'object' ? backup.logs : {});
+      if (Array.isArray(backup.programmeVersions)) setProgrammeVersions(backup.programmeVersions.slice(0, 12));
+      Object.entries(backup.workspaceState || {}).forEach(([key, value]) => {
+        if (key.startsWith('gym_') && typeof value === 'string') localStorage.setItem(key, value);
+      });
+      setRestoredProgramme(null);
       setAiOverrides({});
-      setDataNotice('Backup imported. Your saved sessions and settings have been restored.');
+      setDataNotice('Backup imported and validated. Saved sessions, settings and programme versions have been restored.');
     } catch (error) {
       setDataNotice(error.message || 'Could not import this backup.');
     } finally {
       event.target.value = '';
     }
   };
+
+  const libraryQuality = useMemo(() => getExerciseLibrarySummary(EXERCISE_LIBRARY), []);
+  const backupDue = sessionHistory.length > 0 && (!lastBackupAt || Date.now() - new Date(lastBackupAt).getTime() > 14 * 86400000);
+  useEffect(() => {
+    if (!sessionHistory.length) return;
+    try {
+      const previous = JSON.parse(localStorage.getItem('gym_auto_backups') || '[]');
+      const snapshot = { createdAt: new Date().toISOString(), version: 2, settings: { goal, focus, daysPerWeek, sessionCap, equipment, equipmentWeights }, sessionHistory, logs };
+      localStorage.setItem('gym_auto_backups', JSON.stringify([snapshot, ...previous].slice(0, 3)));
+    } catch {
+      setDataNotice('Automatic local backup could not be updated. Export a manual backup to protect your data.');
+    }
+  }, [sessionHistory, goal, focus, daysPerWeek, sessionCap, equipment, equipmentWeights, logs]);
 
   const toggleEq = (item) => {
     setEquipment((prev) => prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]);
@@ -1006,10 +1108,30 @@ ${JSON.stringify(payload, null, 2)}`;
           {historyOpen && (
             <div className="px-4 pb-4 pt-3 border-t border-slate-800/60 space-y-3">
               <div className="flex flex-wrap gap-2">
-                <button onClick={exportTrainingData} className="px-3 py-2 rounded-lg text-xs bg-blue-600/20 border border-blue-500/30 text-blue-200">Export backup</button>
-                <label className="px-3 py-2 rounded-lg text-xs bg-slate-800 border border-slate-700 text-slate-200 cursor-pointer">Import backup<input type="file" accept="application/json,.json" onChange={importTrainingData} className="hidden" /></label>
+                <button onClick={exportTrainingData} className="min-h-11 px-3 py-2 rounded-lg text-xs bg-blue-600/20 border border-blue-500/30 text-blue-200">Export full backup</button>
+                <button onClick={exportTrainingCsv} className="min-h-11 px-3 py-2 rounded-lg text-xs bg-slate-800 border border-slate-700 text-slate-200">Export CSV</button>
+                <label className="min-h-11 flex items-center px-3 py-2 rounded-lg text-xs bg-slate-800 border border-slate-700 text-slate-200 cursor-pointer">Import backup<input type="file" accept="application/json,.json" onChange={importTrainingData} className="hidden" /></label>
               </div>
+              {backupDue && !backupReminderDismissed && <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-amber-200">Your last manual backup {lastBackupAt ? 'is over 14 days old' : 'has not been exported yet'}. Automatic local snapshots are retained in this browser, but an exported backup protects against device or browser data loss.</p>
+                <div className="flex gap-2"><button onClick={exportTrainingData} className="min-h-11 px-3 rounded-lg bg-amber-500/20 text-xs text-amber-100">Back up now</button><button aria-label="Dismiss backup reminder" onClick={() => setBackupReminderDismissed(true)} className="min-h-11 min-w-11 rounded-lg border border-amber-500/30 text-xs">Later</button></div>
+              </div>}
               {dataNotice && <p className="text-[11px] text-emerald-300">{dataNotice}</p>}
+              <AnalyticsDashboard history={sessionHistory} library={EXERCISE_LIBRARY} weeklyVolume={weeklyMuscleVolume} targets={trainingAdaptation.targets} performance={trainingAdaptation.performance} daysPerWeek={daysPerWeek} />
+              <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold text-slate-200">Exercise library quality</h3><span className={libraryQuality.errors ? 'text-[10px] text-amber-300' : 'text-[10px] text-emerald-300'}>{libraryQuality.errors ? libraryQuality.errors + ' issues' : libraryQuality.total + ' checks passed'}</span></div>
+                <p className="text-[10px] text-slate-500">Automated checks cover duplicate IDs, movement pattern, training region, primary muscle, equipment and metadata consistency.</p>
+                {libraryQuality.issues.slice(0, 8).map((issue, index) => <p key={index} className="text-[10px] text-amber-300">{issue.message}</p>)}
+              </div>
+              <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
+                <div className="flex items-center justify-between"><h3 className="text-xs font-semibold text-slate-200">Programme versions</h3><span className="text-[10px] text-slate-500">{programmeVersions.length} saved · max 12</span></div>
+                <p className="text-[10px] text-slate-500">Programme snapshots are saved when the generated exercise selection, sets or settings change. Restore is available when the saved configuration matches your current settings.</p>
+                {programmeVersionNotice && <p className="text-[10px] text-emerald-300">{programmeVersionNotice}</p>}
+                {programmeVersions.slice(0, 5).map((version) => <div key={version.id} className="flex items-center justify-between gap-2 border-t border-slate-800 pt-2">
+                  <div className="min-w-0"><p className="text-[11px] text-slate-200">{new Date(version.createdAt).toLocaleString('en-GB')}</p><p className="text-[10px] text-slate-500 truncate">{version.summary}</p></div>
+                  <button disabled={JSON.stringify(version.settings) !== programmeSettingsSignature} onClick={() => restoreProgrammeVersion(version)} className="min-h-10 shrink-0 px-3 rounded-lg border border-slate-700 text-[10px] disabled:opacity-40" title="Restore this programme snapshot">Restore</button>
+                </div>)}
+              </div>
               <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2">
                 <div>
                   <h3 className="text-xs font-semibold text-slate-200">Weekly volume targets & performance adaptation</h3>
