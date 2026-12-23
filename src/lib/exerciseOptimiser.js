@@ -18,33 +18,138 @@ const normaliseMuscle = (value = '') => {
 };
 
 const SECONDARY = {
-  squat: { quads: 0.5, glutes: 0.5, core: 0.2 },
-  hinge: { hamstrings: 0.6, glutes: 0.5, back: 0.15, core: 0.15 },
-  h_push: { chest: 0.5, triceps: 0.35, shoulders: 0.25 },
-  v_push: { shoulders: 0.5, triceps: 0.35, chest: 0.1 },
-  h_pull: { back: 0.5, biceps: 0.3, shoulders: 0.15 },
-  v_pull: { back: 0.5, biceps: 0.3 },
-  core: { core: 0.5 },
+  // Fractional set accounting: primary movers count as 1 set; meaningful
+  // secondary movers generally count as 0.5. Stabilisation is weighted lower.
+  squat: { glutes: 0.5, core: 0.25 },
+  hinge: { glutes: 0.5, back: 0.25, core: 0.25 },
+  h_push: { triceps: 0.5, shoulders: 0.5 },
+  v_push: { triceps: 0.5, chest: 0.25 },
+  h_pull: { biceps: 0.5, shoulders: 0.25 },
+  v_pull: { biceps: 0.5 },
+  core: {},
 };
 
 const FOCUS_TARGETS = {
   full_body: { chest: 10, back: 10, shoulders: 8, quads: 10, hamstrings: 10, glutes: 8, core: 6 },
-  upper: { chest: 12, back: 12, shoulders: 8, biceps: 6, triceps: 6 },
-  lower: { quads: 12, hamstrings: 10, glutes: 10, calves: 6, core: 6 },
-  push: { chest: 12, shoulders: 10, triceps: 8 },
-  pull: { back: 12, biceps: 8, hamstrings: 6 },
-  posterior: { hamstrings: 12, glutes: 10, back: 8, biceps: 6 },
-  core_cond: { core: 12, quads: 6, chest: 6, back: 6 },
+  upper: { chest: 10, back: 10, shoulders: 8, biceps: 6, triceps: 6 },
+  lower: { quads: 10, hamstrings: 10, glutes: 8, calves: 6, core: 6 },
+  push: { chest: 10, shoulders: 8, triceps: 6 },
+  pull: { back: 10, biceps: 8, hamstrings: 6 },
+  posterior: { hamstrings: 10, glutes: 8, back: 8, biceps: 6 },
+  core_cond: { core: 10, quads: 6, chest: 6, back: 6 },
 };
 
-const GOAL_MULTIPLIER = {
-  hypertrophy: 1,
-  strength: 0.85,
-  fat_loss: 0.8,
-  endurance: 0.9,
-  athletic: 0.85,
-  general: 0.75,
+// Practical weekly effective-set targets informed by the 2026 ACSM position
+// stand: hypertrophy benefits from >=10 sets/week, with diminishing returns
+// as volume approaches roughly 18-20. Other goals use lower starting targets.
+const GOAL_VOLUME = {
+  hypertrophy: { min: 8, target: 10, max: 16 },
+  strength: { min: 4, target: 7, max: 12 },
+  fat_loss: { min: 6, target: 8, max: 12 },
+  endurance: { min: 6, target: 8, max: 12 },
+  athletic: { min: 4, target: 6, max: 10 },
+  general: { min: 4, target: 6, max: 10 },
 };
+
+const normaliseDate = (value) => {
+  const time = new Date(value || 0).getTime();
+  return Number.isFinite(time) ? time : 0;
+};
+
+const estimatedOneRepMax = (sets = []) => {
+  const values = sets.filter((set) => !set.warmup && Number(set.weight) > 0 && Number(set.reps) > 0)
+    .map((set) => Number(set.weight) * (1 + Math.min(12, Number(set.reps)) / 30));
+  return values.length ? Math.max(...values) : null;
+};
+
+/**
+ * Derive conservative performance signals from completed working sets.
+ * Uses the same exercise over time (never compares raw loads across exercises).
+ * A plateau requires >=4 exposures over >=21 days; regression requires three
+ * consecutive observations and a >=5% drop from first to latest.
+ */
+export function analyseTrainingPerformance(history = [], library = []) {
+  const byExercise = new Map();
+  const definitions = new Map(library.map((exercise) => [exercise.id, exercise]));
+  history.forEach((session) => {
+    const date = normaliseDate(session.date);
+    (session.exercises || []).forEach((entry) => {
+      const definition = definitions.get(entry.id) || entry;
+      // Version 2 records contain completed working sets only. Older saved
+      // backups included uncompleted input rows, so use their first logged set
+      // as a conservative single observation rather than overcounting them.
+      const sets = entry.performanceDataVersion >= 2 && Array.isArray(entry.setDetails)
+        ? entry.setDetails
+        : [{ weight: entry.weight, reps: entry.reps }];
+      const e1rm = estimatedOneRepMax(sets);
+      if (!e1rm) return;
+      const id = entry.id || definition.id;
+      if (!id) return;
+      if (!byExercise.has(id)) byExercise.set(id, { muscle: normaliseMuscle(entry.muscle || definition.muscle), observations: [] });
+      byExercise.get(id).observations.push({ date, e1rm });
+    });
+  });
+
+  const byMuscle = {};
+  byExercise.forEach(({ muscle, observations }) => {
+    const allPoints = observations.sort((a, b) => a.date - b.date);
+    const points = allPoints.slice(-4);
+    if (points.length < 3) return;
+    const first = points[0];
+    const last = points[points.length - 1];
+    if (!first.e1rm || !last.e1rm) return;
+    const change = (last.e1rm / first.e1rm) - 1;
+    const monotonicDown = points.slice(1).every((point, index) => point.e1rm <= points[index].e1rm * 1.005);
+    const spanDays = (last.date - first.date) / 86400000;
+    let status = 'developing';
+    if (points.length >= 3 && spanDays >= 7 && change <= -0.05 && monotonicDown) status = 'regressing';
+    else if (points.length >= 4 && spanDays >= 21 && Math.abs(change) <= 0.02) status = 'plateau';
+    else if (change >= 0.03) status = 'progressing';
+    (byMuscle[muscle] ||= []).push({ status, change, exposures: points.length, spanDays });
+  });
+
+  return Object.fromEntries(Object.entries(byMuscle).map(([muscle, trends]) => {
+    const regressing = trends.filter((trend) => trend.status === 'regressing');
+    const plateau = trends.filter((trend) => trend.status === 'plateau');
+    const progressing = trends.filter((trend) => trend.status === 'progressing');
+    // A single movement needs repeated observations to qualify (handled above);
+    // two independent movements can corroborate the signal sooner.
+    const status = regressing.length >= 1 && (regressing.length >= 2 || trends.length === 1) ? 'regressing'
+      : plateau.length >= 1 && (plateau.length >= 2 || trends.length === 1) ? 'plateau'
+        : progressing.length ? 'progressing' : 'developing';
+    return [muscle, { status, movementsTracked: trends.length, evidenceCount: trends.length }];
+  }));
+}
+
+export function targetVolumes(goal = 'hypertrophy', focus = 'full_body', days = 3, history = [], library = []) {
+  const baseline = FOCUS_TARGETS[focus] || FOCUS_TARGETS.full_body;
+  const profile = GOAL_VOLUME[goal] || GOAL_VOLUME.general;
+  const performance = analyseTrainingPerformance(history, library);
+  const sessionCount = new Set(history.map((session) => session.date).filter(Boolean)).size;
+  const noviceFactor = sessionCount < 3 && goal === 'hypertrophy' ? 0.85 : 1;
+  const targets = {};
+  Object.entries(baseline).forEach(([muscle, focusTarget]) => {
+    const scaled = profile.target * (focusTarget / 10) * noviceFactor;
+    const localMin = Math.max(3, Math.min(profile.min, Math.floor(scaled * 0.75)));
+    const localMax = Math.min(20, Math.max(profile.max, Math.ceil(scaled * 1.6)));
+    let target = Math.round(scaled);
+    const trend = performance[muscle]?.status;
+    // Adjust only after a repeated performance trend and only within the
+    // evidence-informed bounds. Never increase volume just because a user
+    // is progressing; maintain an effective stimulus while gains continue.
+    if (trend === 'plateau') target += 1;
+    if (trend === 'regressing') target -= 1;
+    targets[muscle] = Math.max(localMin, Math.min(localMax, target));
+  });
+  return targets;
+}
+
+export function getTrainingAdaptation(goal, focus, days, history, library) {
+  const performance = analyseTrainingPerformance(history, library);
+  const targets = targetVolumes(goal, focus, days, history, library);
+  const adjustments = Object.entries(performance).filter(([, item]) => ['plateau', 'regressing'].includes(item.status));
+  return { performance, targets, adjustments };
+}
 
 function exerciseExposure(exercise) {
   const primary = normaliseMuscle(exercise.muscle);
@@ -65,14 +170,7 @@ function exerciseExposure(exercise) {
   return exposure;
 }
 
-function targetVolumes(goal, focus, days) {
-  const baseline = FOCUS_TARGETS[focus] || FOCUS_TARGETS.full_body;
-  const multiplier = GOAL_MULTIPLIER[goal] || 0.85;
-  const frequencyAdjustment = days >= 5 ? 1.1 : 1;
-  return Object.fromEntries(Object.entries(baseline).map(([muscle, target]) => [
-    muscle, Math.max(3, Math.round(target * multiplier * frequencyAdjustment)),
-  ]));
-}
+
 
 function scoreCandidate(candidate, context) {
   const { volume, targets, dayIds, weekIds, dayPatterns, historyCounts, sets, goal } = context;
@@ -85,7 +183,7 @@ function scoreCandidate(candidate, context) {
     const current = volume[muscle] || 0;
     const deficit = Math.max(0, target - current);
     const isPrimary = muscle === primaryMuscle;
-    const contributionWeight = isPrimary ? 1 : 0.35;
+    const contributionWeight = isPrimary ? 1 : factor;
     // Direct sets carry full weight; indirect work contributes partially.
     // Strongly penalise further direct volume once a muscle's weekly target is met.
     score += contributionWeight * (deficit > 0
@@ -118,7 +216,7 @@ export function optimiseWeeklyExerciseSelection({
   days, library, hasEquipment, swaps = {}, goal = 'hypertrophy',
   focus = 'full_body', sessionCap = 45, setsPerExercise = 3, history = [],
 }) {
-  const targets = targetVolumes(goal, focus, days.length);
+  const targets = targetVolumes(goal, focus, days.length, history, library);
   const historyCounts = {};
   history.slice(0, 8).forEach((session) => (session.exercises || []).forEach((item) => {
     historyCounts[item.id] = (historyCounts[item.id] || 0) + 1;
@@ -185,4 +283,4 @@ export function optimiseWeeklyExerciseSelection({
   return results.map(({ patterns, swapPrefix, isActiveRecovery, patternCounts, ...day }) => day);
 }
 
-export { exerciseExposure, targetVolumes };
+export { exerciseExposure };

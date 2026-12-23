@@ -210,13 +210,23 @@ export default function WorkoutWorkspace({
 
   const saveSession = () => {
     if (!exercises.length || completedSets === 0) return;
-    const records = exercises.map((ex) => ({
-      id: ex.id, name: ex.name, muscle: ex.muscle, pattern: ex.pattern,
-      sets: setsFor(ex).filter((s) => !s.warmup).length,
-      setDetails: setsFor(ex).map((s) => ({ weight: Number(s.weight)||0, reps: Number(s.reps)||0, warmup: !!s.warmup })),
-      weight: Number(setsFor(ex).find((s) => !s.warmup)?.weight)||0,
-      reps: Number(setsFor(ex).find((s) => !s.warmup)?.reps)||0
-    }));
+    const records = exercises.map((ex) => {
+      const completedWorkingSets = setsFor(ex).filter((set) => set.done && !set.warmup);
+      return {
+        id: ex.id, name: ex.name, muscle: ex.muscle, pattern: ex.pattern,
+        performanceDataVersion: 2,
+        sets: completedWorkingSets.length,
+        // Store only completed working sets. Unfinished inputs and warm-ups must
+        // not influence the performance trend or weekly training-volume model.
+        setDetails: completedWorkingSets.map((set) => ({
+          weight: Number(set.weight) || 0,
+          reps: Number(set.reps) || 0,
+          warmup: false,
+        })),
+        weight: Number(completedWorkingSets[0]?.weight) || 0,
+        reps: Number(completedWorkingSets[0]?.reps) || 0,
+      };
+    }).filter((record) => record.setDetails.length > 0);
     onComplete(records, elapsed);
     setSetData((prev) => {
       const next = { ...prev };
