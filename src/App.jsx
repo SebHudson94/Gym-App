@@ -835,7 +835,7 @@ ${JSON.stringify(payload, null, 2)}`;
     } catch {
       setDataNotice('Automatic local backup could not be updated. Export a manual backup to protect your data.');
     }
-  }, [sessionHistory, goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps, logs, programmeVersions]);
+  }, [sessionHistory, goal, focus, daysPerWeek, sessionCap, constraints, equipment, profile, equipmentWeights, swaps, logs, programmeVersions, restoredProgramme]);
 
   const restoreLatestLocalBackup = () => {
     try {
