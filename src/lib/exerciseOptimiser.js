@@ -92,7 +92,8 @@ export function analyseTrainingPerformance(history = [], library = []) {
 
   const byMuscle = {};
   byExercise.forEach(({ muscle, observations }) => {
-    const points = observations.sort((a, b) => a.date - b.date);
+    const allPoints = observations.sort((a, b) => a.date - b.date);
+    const points = allPoints.slice(-4);
     if (points.length < 3) return;
     const first = points[0];
     const last = points[points.length - 1];
@@ -133,7 +134,7 @@ export function targetVolumes(goal = 'hypertrophy', focus = 'full_body', days = 
     const localMax = Math.min(20, Math.max(profile.max, Math.ceil(scaled * 1.6)));
     let target = Math.round(scaled);
     const trend = performance[muscle]?.status;
-    // Adjust only after a repeated, corroborated trend and only within the
+    // Adjust only after a repeated performance trend and only within the
     // evidence-informed bounds. Never increase volume just because a user
     // is progressing; maintain an effective stimulus while gains continue.
     if (trend === 'plateau') target += 1;
