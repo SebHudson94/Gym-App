@@ -56,9 +56,12 @@ export default function WorkoutWorkspace({
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [librarySearch, setLibrarySearch] = useState('');
   const [restDuration, setRestDuration] = useState(() => readStore('gym_rest_duration', 0));
-  const [remaining, setRemaining] = useState(0);
-  const [restRunning, setRestRunning] = useState(false);
+  const [restDeadline, setRestDeadline] = useState(() => readStore('gym_rest_deadline', 0));
+  const [remaining, setRemaining] = useState(() => Math.max(0, Math.ceil((readStore('gym_rest_deadline', 0) - Date.now()) / 1000)));
+  const [restRunning, setRestRunning] = useState(() => readStore('gym_rest_deadline', 0) > Date.now());
   const [elapsed, setElapsed] = useState(() => readStore('gym_workout_elapsed', 0));
+  const [startedAtTimestamp, setStartedAtTimestamp] = useState(() => readStore('gym_workout_started_at', 0));
+  const elapsedAtStart = useRef(readStore('gym_workout_elapsed', 0));
   const [notes, setNotes] = useState(() => readStore('gym_exercise_notes', {}));
   const [favourites, setFavourites] = useState(() => readStore('gym_favourites', []));
   const [supersets, setSupersets] = useState(() => readStore('gym_supersets', {}));
@@ -106,20 +109,54 @@ export default function WorkoutWorkspace({
   useEffect(() => { writeStore('gym_theme', theme); }, [theme]);
   useEffect(() => { writeStore('gym_weight_unit', unit); }, [unit]);
   useEffect(() => { writeStore('gym_workout_elapsed', elapsed); }, [elapsed]);
+  useEffect(() => { writeStore('gym_workout_started_at', startedAtTimestamp); }, [startedAtTimestamp]);
+  useEffect(() => { writeStore('gym_rest_deadline', restRunning ? restDeadline : 0); }, [restRunning, restDeadline]);
+
+  // Absolute timestamps keep workout and rest timers accurate across reloads
+  // and background-tab throttling.
+  useEffect(() => {
+    if (!active || !startedAtTimestamp) return undefined;
+    const tick = () => setElapsed(elapsedAtStart.current + Math.max(0, Math.floor((Date.now() - startedAtTimestamp) / 1000)));
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [active, startedAtTimestamp]);
+  useEffect(() => {
+    if (!restRunning || !restDeadline) return undefined;
+    const tick = () => {
+      const seconds = Math.max(0, Math.ceil((restDeadline - Date.now()) / 1000));
+      setRemaining(seconds);
+      if (seconds <= 0) {
+        setRestRunning(false);
+        setRestDeadline(0);
+        if (notificationEnabled && 'Notification' in window && Notification.permission === 'granted') new Notification('Rest complete', { body: 'Ready for your next set.' });
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [restRunning, restDeadline, notificationEnabled]);
 
   useEffect(() => {
     if (!active) return undefined;
-    const id = window.setInterval(() => setElapsed((v) => v + 1), 1000);
-    return () => window.clearInterval(id);
+    const warnBeforeLeaving = (event) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
   }, [active]);
+
   useEffect(() => {
-    if (!restRunning) return undefined;
-    const id = window.setInterval(() => setRemaining((v) => {
-      if (v <= 1) { window.clearInterval(id); setRestRunning(false); if (notificationEnabled && 'Notification' in window && Notification.permission === 'granted') new Notification('Rest complete', { body: 'Ready for your next set.' }); return 0; }
-      return v - 1;
-    }), 1000);
-    return () => window.clearInterval(id);
-  }, [restRunning, notificationEnabled]);
+    const persistOnExit = () => {
+      try {
+        localStorage.setItem('gym_workout_sets', JSON.stringify(setData));
+        localStorage.setItem('gym_workout_active', JSON.stringify(active));
+        localStorage.setItem('gym_workout_elapsed', JSON.stringify(elapsed));
+        localStorage.setItem('gym_workout_started_at', JSON.stringify(startedAtTimestamp));
+        localStorage.setItem('gym_rest_deadline', JSON.stringify(restRunning ? restDeadline : 0));
+      } catch {}
+    };
+    window.addEventListener('pagehide', persistOnExit);
+    return () => window.removeEventListener('pagehide', persistOnExit);
+  }, [setData, active, elapsed, startedAtTimestamp, restRunning, restDeadline]);
   useEffect(() => {
     if (!active) return undefined;
     const request = async () => {
@@ -168,7 +205,7 @@ export default function WorkoutWorkspace({
     setSetData((prev) => ({ ...prev, [previous.key]: previous.value }));
     setUndoStack((prev) => prev.slice(0, -1));
   };
-  const startRest = (seconds = restDuration) => { setRemaining(seconds); setRestRunning(true); };
+  const startRest = (seconds = restDuration) => { const deadline = Date.now() + Math.max(0, seconds) * 1000; setRestDeadline(deadline); setRemaining(seconds); setRestRunning(seconds > 0); };
   const toggleDone = (ex, index) => {
     const current = setsFor(ex);
     const nextDone = !current[index]?.done;
@@ -239,6 +276,7 @@ export default function WorkoutWorkspace({
 
   const saveSession = () => {
     if (!exercises.length || completedSets === 0) return;
+    const totalElapsed = active && startedAtTimestamp ? elapsedAtStart.current + Math.max(0, Math.floor((Date.now() - startedAtTimestamp) / 1000)) : elapsed;
     const records = exercises.map((ex) => {
       const completedWorkingSets = setsFor(ex).filter((set) => set.done && !set.warmup);
       return {
@@ -256,16 +294,21 @@ export default function WorkoutWorkspace({
         reps: Number(completedWorkingSets[0]?.reps) || 0,
       };
     }).filter((record) => record.setDetails.length > 0);
-    onComplete(records, elapsed);
+    onComplete(records, totalElapsed);
     setSetData((prev) => {
       const next = { ...prev };
       exercises.forEach((ex) => { delete next[keyFor(ex)]; });
       return next;
     });
-    setActive(false); setRestRunning(false); setRemaining(0); setElapsed(0); setActiveOnly(false);
+    setActive(false); setStartedAtTimestamp(0); setRestRunning(false); setRestDeadline(0); setRemaining(0); setElapsed(0); setActiveOnly(false);
   };
 
-  const startWorkout = () => { if (elapsed === 0) startedAt.current = Date.now(); setActive(true); setActiveOnly(true); };
+  const startWorkout = () => { elapsedAtStart.current = elapsed; setStartedAtTimestamp(Date.now()); setActive(true); setActiveOnly(true); };
+  const pauseWorkout = () => {
+    if (startedAtTimestamp) setElapsed(elapsedAtStart.current + Math.max(0, Math.floor((Date.now() - startedAtTimestamp) / 1000)));
+    setStartedAtTimestamp(0);
+    setActive(false);
+  };
   const toggleFavourite = (id) => setFavourites((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
   const move = (index, delta) => {
     const ids = exercises.map(keyFor); const target = index + delta;
@@ -338,15 +381,15 @@ export default function WorkoutWorkspace({
           <button onClick={undo} disabled={!undoStack.length} className="px-2.5 py-2 rounded-lg border border-slate-700 text-xs disabled:opacity-40"><RotateCcw className="inline w-3 h-3 mr-1"/>Undo</button>
         </div>
       </div>
-      <div className="mt-3 h-2 rounded-full bg-slate-700/60 overflow-hidden"><div className="h-full bg-emerald-500 transition-all" style={{ width: `${progress}%` }}/></div>
+      <div className="mt-3 h-2 rounded-full bg-slate-700/60 overflow-hidden" role="progressbar" aria-label="Workout completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress}><div className="h-full bg-emerald-500 transition-all" style={{ width: `${progress}%` }}/></div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {!active ? <button onClick={startWorkout} className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold"><Play className="inline w-4 h-4 mr-1"/>Start workout</button> : <button onClick={()=>setActive(false)} className="px-4 py-2.5 rounded-xl bg-amber-600 text-white text-sm font-semibold"><Pause className="inline w-4 h-4 mr-1"/>Pause workout</button>}
+        {!active ? <button onClick={startWorkout} className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold"><Play className="inline w-4 h-4 mr-1"/>Start workout</button> : <button onClick={pauseWorkout} className="min-h-11 px-4 py-2.5 rounded-xl bg-amber-600 text-white text-sm font-semibold"><Pause className="inline w-4 h-4 mr-1"/>Pause workout</button>}
         <button onClick={()=>setShowPlate(!showPlate)} className="px-3 py-2.5 rounded-xl border border-slate-700 text-xs"><Scale className="inline w-3.5 h-3.5 mr-1"/>Plate calculator</button>
         <label className={`flex items-center gap-2 text-xs ${muted}`}><Bell className="w-3.5 h-3.5"/><input type="checkbox" checked={notificationEnabled} onChange={async(e)=>{if(e.target.checked&&'Notification'in window){const p=await Notification.requestPermission();setNotificationEnabled(p==='granted');}else setNotificationEnabled(false);}}/>Rest notifications</label>
         <label className={`flex items-center gap-2 text-xs ${muted}`}>Units <select value={unit} onChange={(e)=>setUnit(e.target.value)} className="rounded-lg bg-slate-950 border border-slate-700 p-1.5"><option value="kg">kg</option><option value="lb">lb</option></select></label>
         <label className={`flex items-center gap-2 text-xs ${muted}`}>Auto-rest <select value={restDuration} onChange={(e)=>setRestDuration(Number(e.target.value))} className="rounded-lg bg-slate-950 border border-slate-700 p-1.5"><option value={0}>Exercise default</option><option value={30}>30s</option><option value={45}>45s</option><option value={60}>60s</option><option value={90}>90s</option><option value={120}>120s</option><option value={150}>150s</option><option value={180}>180s</option><option value={240}>240s</option></select></label>
       </div>
-      {restRunning && <div className="mt-3 rounded-xl bg-blue-950/50 border border-blue-500/30 p-3 flex items-center justify-between"><div><div className="text-xs text-blue-200">Rest timer</div><div className="text-2xl font-bold tabular-nums">{duration(remaining)}</div></div><div className="flex gap-2"><button onClick={()=>setRemaining((v)=>v+15)} className="px-3 py-2 rounded-lg bg-blue-900 text-xs">+15s</button><button onClick={()=>{setRestRunning(false);setRemaining(0);}} className="px-3 py-2 rounded-lg bg-blue-600 text-xs">Skip</button></div></div>}
+      {restRunning && <div className="mt-3 rounded-xl bg-blue-950/50 border border-blue-500/30 p-3 flex items-center justify-between"><div><div className="text-xs text-blue-200">Rest timer</div><div className="text-2xl font-bold tabular-nums" role="timer" aria-live="off">{duration(remaining)}</div></div><div className="flex gap-2"><button onClick={()=>{const deadline=(restDeadline||Date.now())+15000;setRestDeadline(deadline);setRemaining(Math.ceil((deadline-Date.now())/1000));}} className="min-h-11 px-3 py-2 rounded-lg bg-blue-900 text-xs">+15s</button><button onClick={()=>{setRestRunning(false);setRestDeadline(0);setRemaining(0);}} className="min-h-11 px-3 py-2 rounded-lg bg-blue-600 text-xs">Skip</button></div></div>}
       {wakeError && <p className={`text-xs mt-2 ${muted}`}>{wakeError}</p>}
     </section>
 
