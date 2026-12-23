@@ -4,7 +4,7 @@ import WorkoutWorkspace from './components/WorkoutWorkspace.jsx';
 import { additionalExercises, videoMetadataById } from './data/videoExerciseCatalog.js';
 
 import {
-  Dumbbell, Calendar, AlertTriangle, CheckCircle2,
+  Dumbbell, Calendar, AlertTriangle, CheckCircle2, Menu, X,
   ChevronDown, ChevronUp, Sparkles, Key,
   History, Settings, Search, Save, RotateCcw, Clock, User
 } from 'lucide-react';
@@ -214,6 +214,7 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(() => loadLS('gym_ui_history', false));
   const [sessionOpen, setSessionOpen] = useState(() => loadLS('gym_ui_session', true));
   const [setupStep, setSetupStep] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(() => loadLS('gym_ui_audit', false));
 
   // Gemini API
@@ -701,11 +702,23 @@ ${JSON.stringify(payload, null, 2)}`;
               <p className="text-[11px] text-slate-400">Offline-first · Date-based recovery · Direct Gemini API</p>
             </div>
           </div>
-          <span className={`text-[11px] px-2.5 py-1 rounded-full border ${recovery.badgeClass}`}>
-            {recovery.label}
-          </span>
+          <button onClick={() => setMenuOpen(true)} aria-label="Open menu" aria-haspopup="dialog" className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-medium text-slate-200 hover:border-slate-500 hover:bg-slate-800">
+            <Menu className="h-4 w-4" /><span>Menu</span>
+          </button>
         </header>
 
+        {menuOpen && (
+          <div className="fixed inset-0 z-50 bg-black/70" onClick={() => setMenuOpen(false)}>
+            <aside role="dialog" aria-modal="true" aria-label="App menu" onClick={(e) => e.stopPropagation()} className="absolute right-0 top-0 h-full w-full max-w-lg overflow-y-auto border-l border-slate-800 bg-slate-950 p-4 shadow-2xl space-y-4">
+              <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-4 flex items-center justify-between border-b border-slate-800 bg-slate-950/95 px-4 py-3 backdrop-blur">
+                <div><h2 className="text-base font-semibold">Menu</h2><p className="text-[11px] text-slate-400">Setup, settings and training history</p></div>
+                <button onClick={() => setMenuOpen(false)} aria-label="Close menu" className="rounded-xl border border-slate-700 bg-slate-900 p-2 text-slate-300 hover:text-white"><X className="h-5 w-5" /></button>
+              </div>
+              <nav className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+                <button onClick={() => { setSettingsOpen(true); setControlsOpen(false); setHistoryOpen(false); }} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs">Settings</button>
+                <button onClick={() => { setSettingsOpen(false); setControlsOpen(true); setHistoryOpen(false); }} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs">Session setup</button>
+                <button onClick={() => { setSettingsOpen(false); setControlsOpen(false); setHistoryOpen(true); }} className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs">History</button>
+              </nav>
         <section className="rounded-2xl border border-blue-500/20 bg-blue-950/20 p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div><h2 className="text-sm font-semibold">Guided setup</h2><p className="text-[11px] text-slate-400">Configure the programme in a logical order. Your choices save automatically.</p></div>
@@ -980,6 +993,35 @@ ${JSON.stringify(payload, null, 2)}`;
           )}
         </section>
 
+        {/* Minimisable Self-Audit */}
+        <section className="bg-slate-900/70 rounded-2xl border border-slate-800 overflow-hidden">
+          <button onClick={() => setAuditOpen(!auditOpen)} className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-slate-800/40">
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              <span className="font-semibold text-sm">Session Self-Audit</span>
+            </div>
+            {auditOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+          </button>
+          {auditOpen && (
+            <div className="px-4 pb-4 pt-2 border-t border-slate-800/60 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{currentDay.exercises.reduce((a, b) => a + Number(b.sets || 0), 0)} hard sets this session.</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Est. {currentDay.totalMins} min ≤ {sessionCap} min cap.</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-blue-400 shrink-0" />
+                <span>Session duration includes estimated work, rest intervals and setup time.</span>
+              </div>
+            </div>
+          )}
+        </section>            </aside>
+          </div>
+        )}
+
         {/* Day Tabs + Inline Update with AI Button */}
         <div className="flex gap-2 overflow-x-auto pb-1 items-center">
           {programme.map((p, idx) => (
@@ -1049,32 +1091,7 @@ ${JSON.stringify(payload, null, 2)}`;
           }}
         />
 
-        {/* Minimisable Self-Audit */}
-        <section className="bg-slate-900/70 rounded-2xl border border-slate-800 overflow-hidden">
-          <button onClick={() => setAuditOpen(!auditOpen)} className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-slate-800/40">
-            <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              <span className="font-semibold text-sm">Session Self-Audit</span>
-            </div>
-            {auditOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
-          </button>
-          {auditOpen && (
-            <div className="px-4 pb-4 pt-2 border-t border-slate-800/60 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>{currentDay.exercises.reduce((a, b) => a + Number(b.sets || 0), 0)} hard sets this session.</span>
-              </div>
-              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Est. {currentDay.totalMins} min ≤ {sessionCap} min cap.</span>
-              </div>
-              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-blue-400 shrink-0" />
-                <span>Session duration includes estimated work, rest intervals and setup time.</span>
-              </div>
-            </div>
-          )}
-        </section>
+
       </div>
     </div>
   );
