@@ -57,7 +57,7 @@ const historyFor = (loads, reps = 10) => loads.map((weight, index) => ({
   id: index + 1,
   date: new Date(Date.UTC(2026, 0, 1 + index * 7)).toISOString(),
   exercises: [{
-    id: 'bench_a', name: 'Barbell Bench Press', muscle: 'Chest',
+    id: 'bench_a', name: 'Barbell Bench Press', muscle: 'Chest', performanceDataVersion: 2,
     setDetails: [{ weight, reps, warmup: false }],
   }],
 }));
