@@ -984,8 +984,8 @@ ${JSON.stringify(payload, null, 2)}`;
                 {Object.entries(trainingAdaptation.targets).map(([muscle, target]) => {
                   const planned = weeklyMuscleVolume.find(([name]) => name.toLowerCase() === muscle)?.[1] || 0;
                   const status = trainingAdaptation.performance[muscle]?.status || 'developing';
-                  const label = status === 'plateau' ? 'Plateau · target +1'
-                    : status === 'regressing' ? 'Decline · target −1'
+                  const label = status === 'plateau' ? 'Plateau detected'
+                    : status === 'regressing' ? 'Performance decline'
                       : status === 'progressing' ? 'Progressing · maintain'
                         : 'Baseline · more data needed';
                   return <div key={muscle} className="flex items-center justify-between gap-2 text-[11px] border-t border-slate-800/70 pt-1.5">
