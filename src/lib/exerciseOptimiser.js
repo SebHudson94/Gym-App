@@ -27,14 +27,14 @@ const SECONDARY = {
   core: { core: 0.5 },
 };
 
-const FOCUS_GROUPS = {
-  full_body: ['chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes', 'core'],
-  upper: ['chest', 'back', 'shoulders', 'biceps', 'triceps'],
-  lower: ['quads', 'hamstrings', 'glutes', 'calves', 'core'],
-  push: ['chest', 'shoulders', 'triceps'],
-  pull: ['back', 'biceps', 'hamstrings'],
-  posterior: ['hamstrings', 'glutes', 'back', 'biceps'],
-  core_cond: ['core', 'quads', 'chest', 'back'],
+const FOCUS_TARGETS = {
+  full_body: { chest: 10, back: 10, shoulders: 8, quads: 10, hamstrings: 10, glutes: 8, core: 6 },
+  upper: { chest: 12, back: 12, shoulders: 8, biceps: 6, triceps: 6 },
+  lower: { quads: 12, hamstrings: 10, glutes: 10, calves: 6, core: 6 },
+  push: { chest: 12, shoulders: 10, triceps: 8 },
+  pull: { back: 12, biceps: 8, hamstrings: 6 },
+  posterior: { hamstrings: 12, glutes: 10, back: 8, biceps: 6 },
+  core_cond: { core: 12, quads: 6, chest: 6, back: 6 },
 };
 
 const GOAL_MULTIPLIER = {
@@ -66,29 +66,31 @@ function exerciseExposure(exercise) {
 }
 
 function targetVolumes(goal, focus, days) {
-  const groups = FOCUS_GROUPS[focus] || FOCUS_GROUPS.full_body;
+  const baseline = FOCUS_TARGETS[focus] || FOCUS_TARGETS.full_body;
   const multiplier = GOAL_MULTIPLIER[goal] || 0.85;
-  const base = goal === 'strength' ? 8 : goal === 'general' || goal === 'fat_loss' ? 8 : 10;
-  const weekly = {};
-  groups.forEach((muscle) => {
-    const emphasis = ['push', 'pull', 'posterior'].includes(focus) ? 1.35 : 1;
-    weekly[muscle] = Math.round(base * multiplier * emphasis * (days >= 5 ? 1.15 : 1));
-  });
-  return weekly;
+  const frequencyAdjustment = days >= 5 ? 1.1 : 1;
+  return Object.fromEntries(Object.entries(baseline).map(([muscle, target]) => [
+    muscle, Math.max(3, Math.round(target * multiplier * frequencyAdjustment)),
+  ]));
 }
 
 function scoreCandidate(candidate, context) {
   const { volume, targets, dayIds, weekIds, dayPatterns, historyCounts, sets, goal } = context;
   const exposure = exerciseExposure(candidate);
   let score = 0;
+  const primaryMuscle = normaliseMuscle(candidate.muscle);
   Object.entries(exposure).forEach(([muscle, factor]) => {
     const target = targets[muscle] || 0;
     if (!target) return;
     const current = volume[muscle] || 0;
     const deficit = Math.max(0, target - current);
-    // Diminishing returns: prioritise underserved muscles without allowing one
-    // exercise to dominate the objective after the target has been reached.
-    score += factor * (deficit > 0 ? 8 + Math.min(8, deficit) : -4);
+    const isPrimary = muscle === primaryMuscle;
+    const contributionWeight = isPrimary ? 1 : 0.35;
+    // Direct sets carry full weight; indirect work contributes partially.
+    // Strongly penalise further direct volume once a muscle's weekly target is met.
+    score += contributionWeight * (deficit > 0
+      ? 5 + Math.min(6, deficit) * 0.8
+      : (isPrimary ? -10 : -2));
   });
   if (!weekIds.has(candidate.id)) score += 2.2;
   else score -= 2.5;
@@ -159,7 +161,7 @@ export function optimiseWeeklyExerciseSelection({
     }).sort((a, b) => b.score - a.score || a.candidate.id.localeCompare(b.candidate.id));
 
     const selected = ranked[0];
-    if (!selected) return;
+    if (!selected || selected.score < -4.5) return;
     const restNumbers = String(selected.candidate.rest || (goal === 'strength' ? '180s' : '90s')).match(/\\d+/g)?.map(Number) || [90];
     const restSeconds = restNumbers.reduce((sum, value) => sum + value, 0) / restNumbers.length;
     const minutes = Math.max(1, Math.ceil(sets * 1.25 + Math.max(0, sets - 1) * restSeconds / 60));
