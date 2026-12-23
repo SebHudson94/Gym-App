@@ -464,6 +464,10 @@ export default function App() {
     : generatedProgramme;
 
   useEffect(() => {
+    if (restoredProgramme && restoredProgramme.settingsSignature !== programmeSettingsSignature) setRestoredProgramme(null);
+  }, [restoredProgramme, programmeSettingsSignature]);
+
+  useEffect(() => {
     setProgrammeVersions((previous) => createProgrammeVersion({
       programme: generatedProgramme,
       settings: programmeSettings,
