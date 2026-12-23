@@ -16,12 +16,12 @@ test('detects duplicate IDs and missing equipment', () => {
 
 test('detects invalid movement metadata', () => {
   const issues = validateExerciseLibrary([{ ...valid, pattern: 'press', region: 'arms', muscle: '' }]);
-  assert.deepEqual(new Set(issues.map((issue) => issue.code)), new Set(['invalid-pattern', 'invalid-region', 'missing-muscle']));
+  assert.ok(['invalid-pattern', 'invalid-region', 'missing-muscle'].every((code) => issues.some((issue) => issue.code === code && issue.severity === 'error')));
 });
 
 test('summary exposes counts and actionable issues', () => {
   const summary = getExerciseLibrarySummary([valid, { ...valid, id: 'bad', name: '' }]);
   assert.equal(summary.total, 2);
   assert.equal(summary.errors, 1);
-  assert.equal(summary.issues[0].code, 'missing-name');
+  assert.ok(summary.issues.some((issue) => issue.code === 'missing-name' && issue.severity === 'error'));
 });
