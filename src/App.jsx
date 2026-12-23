@@ -637,7 +637,7 @@ ${JSON.stringify(payload, null, 2)}`;
       });
     }));
     return Object.entries(totals)
-      .map(([muscle, sets]) => [muscle.replace(/\\b\\w/g, (letter) => letter.toUpperCase()), Math.round(sets * 10) / 10])
+      .map(([muscle, sets]) => [muscle.replace(/\b\w/g, (letter) => letter.toUpperCase()), Math.round(sets * 10) / 10])
       .sort((a, b) => b[1] - a[1]);
   }, [programme]);
 
