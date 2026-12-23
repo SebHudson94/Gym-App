@@ -8,6 +8,7 @@ export function validateExerciseLibrary(library = []) {
   library.forEach((exercise, index) => {
     const prefix = exercise?.name || 'Exercise ' + (index + 1);
     const add = (code, message) => issues.push({ severity: 'error', code, id: exercise?.id || null, message: prefix + ': ' + message });
+    const warn = (code, message) => issues.push({ severity: 'warning', code, id: exercise?.id || null, message: prefix + ': ' + message });
     if (!exercise || typeof exercise !== 'object') { issues.push({ severity: 'error', code: 'invalid-entry', id: null, message: 'Entry ' + (index + 1) + ' is not an object.' }); return; }
     if (!String(exercise.id || '').trim()) add('missing-id', 'missing a stable ID.');
     else if (seen.has(exercise.id)) add('duplicate-id', 'duplicates exercise ID "' + exercise.id + '".');
@@ -21,12 +22,14 @@ export function validateExerciseLibrary(library = []) {
     if (exercise.mins != null && (!Number.isFinite(Number(exercise.mins)) || Number(exercise.mins) <= 0)) add('invalid-duration', 'must have a positive estimated duration.');
     if (exercise.sets != null && (!Number.isFinite(Number(exercise.sets)) || Number(exercise.sets) < 1)) add('invalid-sets', 'must prescribe at least one set.');
     if (exercise.videoSlug != null && typeof exercise.videoSlug !== 'string') add('invalid-video', 'has an invalid video slug.');
+    if (!exercise.videoSlug) warn('missing-video', 'has no directly matched demonstration video.');
     if (exercise.videoCues != null && !Array.isArray(exercise.videoCues)) add('invalid-cues', 'technique cues must be an array.');
+    else if (!exercise.videoCues?.length) warn('missing-cues', 'has no recorded technique cues.');
   });
   return issues;
 }
 
 export function getExerciseLibrarySummary(library = []) {
   const issues = validateExerciseLibrary(library);
-  return { total: Array.isArray(library) ? library.length : 0, errors: issues.length, issues };
+  return { total: Array.isArray(library) ? library.length : 0, errors: issues.filter((issue) => issue.severity === 'error').length, warnings: issues.filter((issue) => issue.severity === 'warning').length, issues };
 }
