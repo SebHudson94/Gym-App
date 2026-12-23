@@ -214,6 +214,7 @@ export default function WorkoutWorkspace({
       const completedWorkingSets = setsFor(ex).filter((set) => set.done && !set.warmup);
       return {
         id: ex.id, name: ex.name, muscle: ex.muscle, pattern: ex.pattern,
+        performanceDataVersion: 2,
         sets: completedWorkingSets.length,
         // Store only completed working sets. Unfinished inputs and warm-ups must
         // not influence the performance trend or weekly training-volume model.
